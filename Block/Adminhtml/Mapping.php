@@ -1,0 +1,30 @@
+<?php
+
+namespace InSpace\Nova\Block\Adminhtml;
+
+use Magento\Backend\Block\Template;
+use Magento\Cms\Model\ResourceModel\Page\CollectionFactory;
+use Magento\Store\Model\StoreManagerInterface;
+
+class Mapping extends Template
+{
+    public function __construct(Template\Context $context, private CollectionFactory $pages, private StoreManagerInterface $stores, array $data = [])
+    {
+        parent::__construct($context, $data);
+    }
+
+    public function getPages()
+    {
+        return $this->pages->create()->addFieldToFilter('is_active', 1);
+    }
+
+    public function previewUrl($page): string
+    {
+        $ids = array_map('intval', (array)$page->getStoreId());
+        if (count($ids) !== 1) {
+            return '';
+        }
+        $store = $ids[0] === 0 ? $this->stores->getDefaultStoreView() : $this->stores->getStore($ids[0]);
+        return $store ? $store->getBaseUrl() . ltrim($page->getIdentifier(), '/') : '';
+    }
+}

@@ -1,0 +1,18 @@
+<form method="post" data-mage-init='{"InSpace_Nova/js/preview":{}}' action="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/draft')) ?>">
+    <?= $block->getBlockHtml('formkey') ?>
+    <label>Example CMS page <select name="page_id" required>
+        <?php foreach ($block->getPages() as $page): ?>
+            <option value="<?= (int) $page->getId() ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
+        <?php endforeach ?>
+    </select></label>
+    <label>Destination field <select name="field">
+        <option value="title">Page title</option>
+        <option value="content_heading">Content heading</option>
+        <option value="meta_title">SEO title</option>
+        <option value="meta_description">Meta description</option>
+    </select></label>
+    <label>Proposed copy <textarea name="value" required maxlength="255"></textarea></label>
+    <p role="status"></p>
+    <iframe title="Example storefront page" sandbox="allow-same-origin" width="100%" height="280"></iframe>
+    <button class="action-primary" type="submit">Create disabled review copy</button>
+</form>
