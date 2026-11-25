@@ -31,16 +31,19 @@ final class DraftWriter
         private ScopeConfigInterface $config,
         private UrlFinderInterface $rewrites,
         private UserFactory $users,
-        private AclBuilder $acl
+        private AclBuilder $acl,
+        private \Magento\Framework\App\Route\ConfigInterface $routes
     ) {}
 
-    public function create(string $directory, array $delivery, array $plan, string $actorId, bool $verify = false): string
+    public function create(string $directory, array $delivery, array $plan, string $actorId, bool $verify = false, bool $allowPublish = false): string
     {
         foreach (['client_id','domain_id','url_id','content_item_id','content_item_version_id'] as $key) {
             if (!DeliveryPage::decimalId($delivery[$key] ?? null)) { throw new RuntimeException('Missing delivery source identity.'); }
         }
+        $intent = PublicationPolicy::resolve($delivery,'draft');
+        $publish = $allowPublish && $intent === 'publish';
         if (!is_int($delivery['version_number'] ?? null) || $delivery['version_number'] < 1
-            || isset($delivery['url_family']) || PublicationPolicy::resolve($delivery,'draft') !== 'draft') {
+            || isset($delivery['url_family']) || (!$publish && $intent !== 'draft')) {
             throw new RuntimeException('Delivery requires a different publication policy.');
         }
         $actor = $this->users->create()->load($actorId);
@@ -75,6 +78,9 @@ final class DraftWriter
         if (count($matches) !== 1) { throw new RuntimeException('Destination does not identify a unique store view and locale.'); }
         $storeId = array_key_first($matches);
         $identifier = $matches[$storeId];
+        if ($publish && $this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
+            throw new RuntimeException('This URL belongs to a Magento storefront route.');
+        }
         if (!preg_match('~^[a-z0-9_-]+(?:/[a-z0-9_-]+)*$~D',$identifier)) { throw new RuntimeException('Invalid CMS page identifier.'); }
         $page = $this->factory->create();
         foreach ($design as $field => $value) {
@@ -89,7 +95,7 @@ final class DraftWriter
             } else { $changes[$field] = $value; }
         }
         $page->setContent(ContentFields::replace((string)$design['content'],$changes));
-        $page->setIdentifier($identifier)->setStores([$storeId])->setStoreId([$storeId])->setIsActive(false);
+        $page->setIdentifier($identifier)->setStores([$storeId])->setStoreId([$storeId])->setIsActive($publish);
         $expected = [];
         if ($verify) {
             foreach (['title','content_heading','meta_title','meta_description','content'] as $key) {
@@ -116,8 +122,11 @@ final class DraftWriter
                 $this->record($file,['identity'=>$identity,'page_id'=>$saved->getId()]);
                 $saved = $this->pages->getById($saved->getId());
             }
-            if ($saved->isActive() || $saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
-                throw new RuntimeException('The existing review page has changed.');
+            if ((bool)$saved->isActive() !== $publish || $saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
+                throw new RuntimeException('The stored page status, identifier or store assignment changed.');
+            }
+            if ($publish && (string)$page->checkIdentifier($identifier,$storeId) !== (string)$saved->getId()) {
+                throw new RuntimeException('The storefront cannot resolve the published CMS page.');
             }
             foreach ($expected as $key=>$value) {
                 if ((string)$saved->getData($key) !== $value) {

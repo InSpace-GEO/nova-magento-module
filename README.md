@@ -4,6 +4,8 @@ Open NOVA field mapping in the CMS admin to configure a layout using an existing
 
 ## NOVA connection and delivery logs
 
+In **Webhook publication mode**, select **Allow deliveries to publish new CMS pages** to honor explicit publication requests. The posting user needs CMS page save permission. The default accepts draft deliveries only. Public writes require a unique store view and locale, an unused CMS identifier and a URL outside registered storefront routes. Demo URLs still produce disabled review pages.
+
 Open **NOVA connection** in the mapping editor to save the service origin, website UUID, access token and notification signing secret. Administrators can refresh released deliveries from posting-service. Run the existing `bin/inspect-deliveries.php` command from the CMS root with the service environment variables unset to use the saved connection and record verified snapshots or failed inspections in the local delivery log. Explicit environment credentials keep their previous standalone behavior.
 
 With saved credentials, run the delivery inspector with `--plan` to resolve each configured snapshot against its exact synchronized revision. It reports native destination field names and creation omissions. Missing optional values preserve existing content.

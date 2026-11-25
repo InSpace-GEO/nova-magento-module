@@ -100,7 +100,31 @@ try {
         throw new RuntimeException('Incorrect receipt identity, order or native evidence.');
     }
     echo "Receipt retries replayed both events around one verified native draft.\n";
+    $publish = ['id'=>'00000000-0000-4000-8000-000000000088','url'=>$delivery['url'].'-public','publication_status'=>'publish']+$delivery;
+    $publicBytes = json_encode($publish,JSON_THROW_ON_ERROR);
+    $publicRun = fn () => \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$publicBytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$publicBytes).'"',$writer,true);
+    $settings = ['operation'=>'save','base_url'=>$origin,'site_id'=>$site,'posting_user_id'=>(string)$actor->getId()];
+    \InSpace\Nova\Connection::handle($dir,$key,$settings);
+    try { $publicRun(); throw new LogicException('Draft-only connection accepted active page creation.'); }
+    catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'limited to draft')) { throw $e; } }
+    \InSpace\Nova\Connection::handle($dir,$key,$settings+['publication_mode'=>'delivery']);
+    file_put_contents($dir.'/history.snapshot',$publicBytes);
+    $publicId = $publicRun();
+    $publicPage = $pages->getById($publicId);
+    $guest = file_get_contents('http://127.0.0.1'.parse_url($publish['url'],PHP_URL_PATH),false,
+        stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
+    $history = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);
+    $publication = end($history)['publication'];
+    if (!$publicPage->isActive() || !str_contains($guest,'<h2>Lokale inspectie</h2>') || $publicRun() !== $publicId
+        || $publication['cms_status'] !== 'enabled' || $publication['url_status'] !== 'final' || $publication['url'] !== $publish['url']) {
+        throw new RuntimeException('Public storefront, page identity or publication receipt mismatch.');
+    }
+    try { $writer->create($dir,['url'=>$base.'/customer/account/login']+$publish,$plan,(string)$actor->getId(),true,true); throw new LogicException('Storefront route collision accepted.'); }
+    catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'storefront route')) { throw $e; } }
+    echo "Published page, anonymous storefront, final receipt, replay and reserved route checks passed.\n";
 } finally {
+    $publicPage = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug.'-public')->getFirstItem();
+    if ($publicPage->getId() && $publicPage->getIdentifier() === $slug.'-public') { $pages->deleteById($publicPage->getId()); }
     proc_terminate($service);
     proc_close($service);
     $draft = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug)->getFirstItem();
