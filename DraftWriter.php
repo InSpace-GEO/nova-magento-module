@@ -1,0 +1,111 @@
+<?php
+namespace InSpace\Nova;
+
+use Magento\Cms\Api\PageRepositoryInterface;
+use Magento\Cms\Model\PageFactory;
+use Magento\Framework\Acl\Builder as AclBuilder;
+use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
+use Magento\UrlRewrite\Model\UrlFinderInterface;
+use Magento\User\Model\UserFactory;
+use RuntimeException;
+
+final class DraftWriter
+{
+    public function __construct(
+        private PageRepositoryInterface $pages,
+        private PageFactory $factory,
+        private StoreManagerInterface $stores,
+        private ScopeConfigInterface $config,
+        private UrlFinderInterface $rewrites,
+        private UserFactory $users,
+        private AclBuilder $acl
+    ) {}
+
+    public function create(string $directory, array $delivery, array $plan, string $actorId): string
+    {
+        foreach (['client_id','domain_id','url_id','content_item_id','content_item_version_id'] as $key) {
+            if (!DeliveryPage::decimalId($delivery[$key] ?? null)) { throw new RuntimeException('Missing delivery source identity.'); }
+        }
+        if (!is_int($delivery['version_number'] ?? null) || $delivery['version_number'] < 1
+            || isset($delivery['url_family']) || PublicationPolicy::resolve($delivery,'draft') !== 'draft') {
+            throw new RuntimeException('Delivery requires a different publication policy.');
+        }
+        $actor = $this->users->create()->load($actorId);
+        if (!$actor->getId() || !$actor->getIsActive() || !$actor->getRole()->getId()
+            || !$this->acl->getAcl()->isAllowed($actor->getRole()->getId(),'Magento_Cms::save')) {
+            throw new RuntimeException('The posting user cannot save CMS pages.');
+        }
+        [$scope,$exampleId] = $plan['scope'];
+        $example = $this->pages->getById($exampleId);
+        $stores = array_map('intval',(array)$example->getStoreId());
+        sort($stores);
+        if (!$example->isActive() || $stores !== $scope) { throw new RuntimeException('Example page or store assignment changed.'); }
+        $url = rtrim((string)($delivery['url'] ?? ''),'/');
+        $language = strtolower(str_replace('_','-',(string)($delivery['language'] ?? '')));
+        $matches = [];
+        foreach ($this->stores->getStores() as $store) {
+            $storeId = (int)$store->getId();
+            if (!$store->isActive() || (!in_array(0,$stores,true) && !in_array($storeId,$stores,true))) { continue; }
+            $locale = $this->config->getValue('general/locale/code',ScopeInterface::SCOPE_STORE,$storeId);
+            if ($language !== strtolower(str_replace('_','-',(string)$locale))) { continue; }
+            foreach ([false,true] as $secure) {
+                $base = rtrim($store->getBaseUrl('link',$secure),'/').'/';
+                if (str_starts_with($url,$base)) { $matches[$storeId] = substr($url,strlen($base)); }
+            }
+        }
+        if (count($matches) !== 1) { throw new RuntimeException('Destination does not identify a unique store view and locale.'); }
+        $storeId = array_key_first($matches);
+        $identifier = $matches[$storeId];
+        if (!preg_match('~^[a-z0-9_-]+(?:/[a-z0-9_-]+)*$~D',$identifier)) { throw new RuntimeException('Invalid CMS page identifier.'); }
+        $page = $this->factory->create();
+        foreach (['title','content_heading','content','meta_title','meta_keywords','meta_description','page_layout','layout_update_xml',
+            'custom_theme','custom_root_template','custom_layout_update_xml','custom_theme_from','custom_theme_to','layout_update_selected'] as $field) {
+            $page->setData($field,$example->getData($field));
+        }
+        $changes = [];
+        foreach ($plan['values'] + array_fill_keys($plan['omit_on_create'],null) as $field => $value) {
+            if (in_array($field,['title','content_heading','meta_title','meta_description'],true)) {
+                if ($field === 'title' && trim((string)$value) === '') { throw new RuntimeException('A CMS page title is required.'); }
+                if (str_contains((string)$value,'{{')) { throw new RuntimeException('Template directives are unsupported in mapped page attributes.'); }
+                $page->setData($field,$value ?? '');
+            } else { $changes[$field] = $value; }
+        }
+        $page->setContent(ContentFields::replace((string)$example->getContent(),$changes));
+        $page->setIdentifier($identifier)->setStores([$storeId])->setStoreId([$storeId])->setIsActive(false);
+        if (!is_dir($directory) && !mkdir($directory,0700,true) && !is_dir($directory)) { throw new RuntimeException('Draft storage unavailable.'); }
+        $file = $directory.'/'.hash('sha256',json_encode([$storeId,$identifier],JSON_THROW_ON_ERROR));
+        $lock = fopen($file.'.lock','c');
+        if (!$lock || !flock($lock,LOCK_EX)) { throw new RuntimeException('Cannot lock page destination.'); }
+        try {
+            $identity = [$delivery['site_id'],$delivery['url_id'],$delivery['id'],$delivery['content_item_version_id'],$delivery['source_sha256']];
+            if (is_file($file)) {
+                $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
+                if ($record['identity'] !== $identity || empty($record['page_id'])) { throw new RuntimeException('A previous reservation for this URL requires review.'); }
+                $saved = $this->pages->getById($record['page_id']);
+                if ($saved->isActive() || $saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
+                    throw new RuntimeException('The existing review page has changed.');
+                }
+                return (string)$saved->getId();
+            }
+            if ($page->getCollection()->addStoreFilter($storeId)->addFieldToFilter('identifier',$identifier)->getSize()
+                || $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier])) {
+                throw new RuntimeException('The destination URL is already in use.');
+            }
+            $this->record($file,['identity'=>$identity]);
+            $saved = $this->pages->save($page);
+            $this->record($file,['identity'=>$identity,'page_id'=>$saved->getId()]);
+            return (string)$saved->getId();
+        } finally { flock($lock,LOCK_UN); fclose($lock); }
+    }
+
+    private function record(string $file, array $record): void
+    {
+        $tmp = tempnam(dirname($file),'draft-');
+        try {
+            $json = json_encode($record,JSON_THROW_ON_ERROR);
+            if (!$tmp || file_put_contents($tmp,$json) !== strlen($json) || !rename($tmp,$file)) { throw new RuntimeException('Cannot persist review page identity.'); }
+        } finally { if ($tmp && is_file($tmp)) { unlink($tmp); } }
+    }
+}

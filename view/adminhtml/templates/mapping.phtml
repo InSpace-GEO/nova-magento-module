@@ -42,7 +42,7 @@
     <label class="nova-example-picker">Example CMS page<select name="page_id" required>
       <option value="">Choose a CMS page…</option>
       <?php foreach ($block->getPages() as $page): ?>
-        <option value="<?= (int) $page->getId() ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
+        <option value="<?= (int) $page->getId() ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>" data-heading="<?= $escaper->escapeHtmlAttr((string)$page->getContentHeading()) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
       <?php endforeach ?>
     </select></label>
     <label>Destination field<select name="field">

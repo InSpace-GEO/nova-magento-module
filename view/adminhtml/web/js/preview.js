@@ -384,7 +384,11 @@ function setup(form) {
     const region = frame.contentDocument?.querySelector('main');
     function matchingNodes(handle) {
       if (!region) return [];
-      if (handle === 'content_heading') return [...region.querySelectorAll('.page-title')];
+      if (handle === 'content_heading') {
+        const normalize = text => text.trim().replace(/\s+/g, ' ');
+        const heading = normalize(entry.selectedOptions[0]?.dataset.heading || '');
+        return heading ? [...region.querySelectorAll('.page-title')].filter(node => normalize(node.textContent) === heading) : [];
+      }
       const item = contentFields[handle];
       if (!item) return [];
       return [...region.querySelectorAll('.column.main '+item.tag)].filter(node =>
