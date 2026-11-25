@@ -50,9 +50,33 @@ try {
         $writer->create($dir,['url'=>$base.'/demo-boswand']+$delivery,$plan,(string)$actor->getId());
         throw new LogicException('Accepted an occupied URL.');
     } catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'already in use')) { throw $e; } }
+    $anchor = '<a data-href="/keep" title="href=fake >" HREF=\'/old\'>Label</a>';
+    $directive = '<a href="{{store url=\'products\'}}">Products</a>';
+    $markup = '<p>Blank heading fixture</p>'.$anchor.$directive;
     $blank = $services->get(PageFactory::class)->create()->setIdentifier($slug.'-blank')->setStores([(int)$store->getId()])
-        ->setTitle('Fallback title test')->setContentHeading('')->setContent('<p>Blank heading fixture</p>')->setIsActive(true);
+        ->setTitle('Fallback title test')->setContentHeading('')->setContent($markup)->setIsActive(true);
     $blank = $pages->save($blank);
+    $inventory = ContentFields::discover($markup);
+    $links = array_keys(array_filter($inventory, fn ($item) => $item['tag'] === 'a'));
+    if (count($links) !== 3) { throw new RuntimeException('Expected two labels and one literal URL.'); }
+    [$label,$url,$directiveLabel] = $links;
+    if (ContentFields::replace($markup,[$url=>null]) !== str_replace(" HREF='/old'",'',$markup)
+        || ContentFields::replace($markup,[$label=>null]) !== str_replace('>Label<','><',$markup)) {
+        throw new RuntimeException('Link omission changed surrounding markup.');
+    }
+    foreach (['javascript:void(0)','//other.test','{{store}}',"/bad\\path"] as $invalid) {
+        if (ContentFields::validLink($invalid)) { throw new RuntimeException('Invalid URL accepted.'); }
+    }
+    $linkDelivery = ['id'=>'00000000-0000-4000-8000-000000000003','url'=>$base.'/'.$slug.'-links']+$delivery;
+    $linkPlan = ['scope'=>[[(int)$store->getId()],(int)$blank->getId()],
+        'values'=>[$url=>'https://example.org/search?a=1&b=2',$label=>'Find & compare',$directiveLabel=>'Catalog'],'omit_on_create'=>[]];
+    $linkDraft = $pages->getById($writer->create($dir,$linkDelivery,$linkPlan,(string)$actor->getId()));
+    $expectedLinks = str_replace(['/old','>Label<','>Products<'],
+        ['https://example.org/search?a=1&amp;b=2','>Find &amp; compare<','>Catalog<'],$markup);
+    if ($linkDraft->isActive() || $linkDraft->getContent() !== $expectedLinks || $pages->getById($blank->getId())->getContent() !== $markup) {
+        throw new RuntimeException('Link draft or source markup mismatch.');
+    }
+    echo "Link label and URL draft writes, omissions and directive preservation passed\n";
     $html = file_get_contents('http://127.0.0.1'.parse_url($delivery['url'],PHP_URL_PATH).'-blank',false,
         stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
     $document = new DOMDocument();
@@ -65,6 +89,7 @@ try {
     echo "Luma rendered no visible content heading for the empty field\n";
     echo "Disabled page creation, heading and SEO mapping, omission, directive preservation, replay, collision and guest visibility passed\n";
 } finally {
+    if (isset($linkDraft) && !$linkDraft->isActive() && $linkDraft->getIdentifier() === $slug.'-links') { $pages->delete($linkDraft); }
     if (isset($blank) && $blank->getId() && $blank->getIdentifier() === $slug.'-blank') { $pages->delete($blank); }
     if (isset($draft) && !$draft->isActive() && $draft->getIdentifier() === $slug) { $pages->delete($draft); }
     foreach (glob($dir.'/*') as $path) { unlink($path); }

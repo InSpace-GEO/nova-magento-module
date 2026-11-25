@@ -5,6 +5,7 @@ require __DIR__."/../DeliveryPlan.php";
 use InSpace\Nova\LayoutRules;
 require __DIR__.'/../Connection.php';
 require __DIR__.'/../LayoutRules.php';
+require __DIR__.'/../ContentFields.php';
 require __DIR__.'/../TemplateSync.php';
 
 $dir = sys_get_temp_dir().'/nova-sync-'.bin2hex(random_bytes(10));
@@ -59,10 +60,25 @@ try {
     try { $resolve(['content'=>[]]+$strict); throw new LogicException('Omitted required input was accepted'); }
     catch (RuntimeException $e) { checked(str_contains($e->getMessage(),'required delivery value')); }
     checked(count(glob("$dir/templates/*/".$first['template_id']."-*.json")) === 2);
+    $link = 'link_url_'.str_repeat('b',64);
+    $available = ['intro'=>true,$link=>true];
+    LayoutRules::handle("$dir/layouts",$scope,$link,['revision'=>'2','purpose'=>'link_url']+$rules,$available);
+    $urlProjection = LayoutRules::handle("$dir/layouts",$scope,$link,$project,$available);
+    $latest = $sync($urlProjection);
+    $config = $delivery['configuration'];
+    $config['revision'] = $latest['template_revision'];
+    $config['fields'] = $urlProjection['template']['definition']['fields'];
+    $urlId = array_search($link,$urlProjection['targets'],true);
+    checked(array_column($config['fields'],'value_type','id')[$urlId] === 'url');
+    $urlDelivery = ['configuration'=>$config,'content'=>$delivery['content']+[$urlId=>'https://example.org/test']]+$delivery;
+    checked($resolve($urlDelivery)['values'][$link] === 'https://example.org/test');
+    $urlDelivery['content'][$urlId] = 'javascript:void(0)';
+    try { $resolve($urlDelivery); throw new LogicException('Unsafe URL accepted'); }
+    catch (RuntimeException $e) { checked(str_contains($e->getMessage(),'Invalid value')); }
     $state = json_decode(file_get_contents($file),true);
     $state['template']['revision']++;
     file_put_contents($file,json_encode($state));
-    try { $sync($updated); throw new LogicException('An outside edit was accepted'); }
+    try { $sync($urlProjection); throw new LogicException('An outside edit was accepted'); }
     catch (RuntimeException $e) { checked(str_contains($e->getMessage(),'remote template changed')); }
     echo "Template creation, default routing, repeat sync, updates, frozen revisions and conflict checks passed\n";
 } finally {

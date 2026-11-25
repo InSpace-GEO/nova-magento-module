@@ -44,8 +44,10 @@ final class DeliveryPlan
                 if ($field['required']) { throw new RuntimeException('A required delivery value is missing.'); }
                 continue;
             }
-            if ($field['value_type'] !== 'text' || !is_string($content[$id])) {
-                throw new RuntimeException('Invalid value for a native text destination.');
+            $url = preg_match('/^link_url_[0-9a-f]{64}$/D',$authority['targets'][$id]);
+            if ($field['value_type'] !== ($url ? 'url' : 'text') || !is_string($content[$id])
+                || ($url && !ContentFields::validLink($content[$id]))) {
+                throw new RuntimeException('Invalid value for a native destination.');
             }
             $values[$authority['targets'][$id]] = $content[$id];
         }

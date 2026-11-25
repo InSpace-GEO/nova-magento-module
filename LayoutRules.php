@@ -26,13 +26,21 @@ final class LayoutRules
 
     private static function textPurposes(string $handle, string $type, bool $optional = true): array
     {
+        if (preg_match('/^link_url_[0-9a-f]{64}$/D',$handle)) {
+            return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Omit this link URL from new pages'] : [])
+                + ['link_url'=>'Link URL','custom'=>'Custom purpose'];
+        }
         $roles = ['unmapped' => 'Keep existing content', 'h1' => 'Title', 'title' => 'SEO title (NOVA title)',
             'meta_description' => 'Meta description', 'intro' => 'Introduction', 'content' => 'Rich text',
             'image_alt' => 'Image description', 'button_text' => 'Button text', 'faq_question' => 'FAQ question',
             'faq_answer' => 'FAQ answer', 'banner' => 'Banner content', 'cta' => 'Call to action',
             'custom' => 'Custom purpose'];
         if ($optional && !in_array($handle, ['title', 'slug'], true)) {
-            $roles = ['unmapped' => $roles['unmapped'], 'omit' => 'Omit this field from new pages'] + $roles;
+            if (preg_match('/^link_url_[0-9a-f]{64}$/D',$handle)) {
+            return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Omit this link URL from new pages'] : [])
+                + ['link_url'=>'Link URL','custom'=>'Custom purpose'];
+        }
+        $roles = ['unmapped' => $roles['unmapped'], 'omit' => 'Omit this field from new pages'] + $roles;
         }
         if (preg_match('/heading|button|tab_title|question/i', $handle)) {
             return array_diff_key($roles, array_flip(['intro', 'content', 'faq_answer', 'banner']));
@@ -70,7 +78,7 @@ final class LayoutRules
             $id = 'field_' . hash('sha256', $handle);
             $targets[$id] = $handle;
             $destinations[] = ['id'=>$id, 'label'=>$handle, 'purpose'=>$rule['label'] ?? $roles[$purpose],
-                'value_type'=>'text', 'required'=>(!$available[$handle] || ($rule['required'] ?? false)), 'instructions'=>$rule['instructions']];
+                'value_type'=>preg_match('/^link_url_[0-9a-f]{64}$/D',$handle) ? 'url' : 'text', 'required'=>(!$available[$handle] || ($rule['required'] ?? false)), 'instructions'=>$rule['instructions']];
             if (in_array($purpose, ['title','h1','meta_description','content','top_content','bottom_content','image_alt'], true)) {
                 $hints[] = ['field_id'=>$id, 'source_fields'=>[$purpose]];
             }
@@ -155,7 +163,7 @@ final class LayoutRules
                     $instructions = $change['instructions'] ?? '';
                     $supported = is_string($purpose) && (array_key_exists($purpose, self::purposes($handle, $type, $available[$handle]))
                         || ($purpose !== 'omit' && ($next[$handle]['purpose'] ?? null) === $purpose)
-                        || ($operation === 'save' && in_array($purpose, ['content', 'h1', 'title', 'meta_description'], true)));
+                        || ($operation === 'save' && !str_starts_with($handle,'link_url_') && in_array($purpose, ['content', 'h1', 'title', 'meta_description'], true)));
                     if (!$supported ||
                         !is_string($instructions) || mb_strlen($instructions) > 1000) {
                         throw new InvalidArgumentException('Invalid field purpose or instructions.');

@@ -520,7 +520,8 @@ function setup(form) {
       const item = contentFields[handle];
       if (!item) return [];
       return [...region.querySelectorAll('.column.main '+item.tag)].filter(node =>
-        node.childElementCount === 0 && node.textContent.trim().replace(/\s+/g,' ') === item.text);
+        node.childElementCount === 0 && node.textContent.trim().replace(/\s+/g,' ') === item.text
+        && (!item.href || node.getAttribute('href') === item.href));
     }
     const matches = matchingNodes(field.value);
     if (region && !region.dataset.novaBound) {
@@ -536,6 +537,10 @@ function setup(form) {
           const nodes = matchingNodes(handle);
           return nodes.length === 1 && nodes[0].contains(event.target);
         });
+        if (handles.length === 2
+            && handles[0].startsWith('link_text_') && handles[1] === handles[0].replace('link_text_', 'link_url_')) {
+          handles.splice(field.value === handles[1] ? 0 : 1, 1);
+        }
         if (handles.length !== 1) {
           status.textContent = 'This storefront element has no unique CMS page field. Choose a destination from the field list.';
           return;

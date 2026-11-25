@@ -23,6 +23,59 @@ final class ContentFields
         return $nodes;
     }
 
+    public static function validLink(string $value): bool
+    {
+        if ($value === '' || preg_match('~[\x00-\x20\x7f{}<>"\x5c]|%(?![0-9a-f]{2})~i', $value)
+            || str_starts_with($value, '//')) { return false; }
+        $parts = parse_url($value);
+        if ($parts === false || isset($parts['user']) || isset($parts['pass'])) { return false; }
+        return !isset($parts['scheme']) || (in_array(strtolower($parts['scheme']), ['http','https'], true)
+            && filter_var($value, FILTER_VALIDATE_URL) !== false);
+    }
+
+    /** Index simple anchors against original source offsets, retaining native template syntax elsewhere. */
+    private static function links(string $html): array
+    {
+        $marker = 'data-nova-'.bin2hex(random_bytes(12));
+        $spans = [];
+        $pattern = '~<a(?=[\s>])((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</a\s*>~i';
+        $marked = preg_replace_callback($pattern, static function ($m) use ($marker, &$spans) {
+            $index = count($spans);
+            $spans[] = [$m[1], $m[2]];
+            return '<a '.$marker.'="'.$index.'"'.substr($m[0][0],2);
+        }, $html, flags:PREG_OFFSET_CAPTURE);
+        if (!$spans || $marked === null) { return []; }
+        $doc = new DOMDocument();
+        $doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$marked.'</body></html>',
+            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $fields = [];
+        foreach ((new DOMXPath($doc))->query('//body//a[@'.$marker.' and not(*)]') as $node) {
+            [[$attrs,$base],[$inner,$start]] = $spans[(int)$node->getAttribute($marker)];
+            $text = trim(preg_replace('/\s+/u',' ',$node->textContent));
+            if ($text === '' || str_contains($text,'{{')) { continue; }
+            $hash = hash('sha256',$node->getNodePath());
+            $info = ['tag'=>'a','text'=>$text];
+            $label = mb_strimwidth($text,0,64,'…');
+            $fields['link_text_'.$hash] = [$info + ['label'=>'Link text · '.$label], [$start,strlen($inner)], [$start,strlen($inner)]];
+            $href = $node->getAttribute('href');
+            if (!self::validLink($href)) { continue; }
+            $offset = 0;
+            $range = null;
+            $attr = '~\G\s+([^\s=/"\'<>]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>\x60]+)))?~';
+            while (preg_match($attr,$attrs,$part,PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL,$offset)) {
+                $offset += strlen($part[0][0]);
+                if (strcasecmp($part[1][0],'href') !== 0) { continue; }
+                if ($range !== null || ($part[2][1] < 0 && $part[3][1] < 0)) { continue 2; }
+                [$raw,$pos] = $part[2][1] >= 0 ? $part[2] : $part[3];
+                $range = [[$base+$pos,strlen($raw)],[$base+$part[0][1],strlen($part[0][0])]];
+            }
+            if ($range && trim(substr($attrs,$offset)) === '') {
+                $fields['link_url_'.$hash] = [$info + ['href'=>$href,'label'=>'Link URL · '.$label], ...$range];
+            }
+        }
+        return $fields;
+    }
+
     public static function discover(string $html): array
     {
         if ($html === '' || strlen($html) > 1048576) { return []; }
@@ -32,7 +85,7 @@ final class ContentFields
             $tag = $node->nodeName;
             $fields[$id] = ['tag'=>$tag, 'text'=>$text, 'label'=>strtoupper($tag).' · '.mb_strimwidth($text,0,64,'…')];
         }
-        return $fields;
+        return $fields + array_map(static fn ($link) => $link[0], self::links($html));
     }
 
     /** Patch the original byte spans so unrelated Page Builder markup and directives survive serialization. */
@@ -53,7 +106,17 @@ final class ContentFields
         if ($marked === null) { throw new RuntimeException('Unable to locate the original page markup.'); }
         $nodes = self::nodes($marked);
         $edits = [];
+        $links = self::links($html);
         foreach ($changes as $id => $value) {
+            if (isset($links[$id])) {
+                if ($value !== null && isset($links[$id][0]['href']) && !self::validLink($value)) {
+                    throw new RuntimeException('Invalid destination URL.');
+                }
+                [$offset,$length] = $links[$id][$value === null ? 2 : 1];
+                $safe = htmlspecialchars($value ?? '', ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
+                $edits[] = [$offset,$length,strtr($safe,['{'=>'&#123;','}'=>'&#125;'])];
+                continue;
+            }
             $node = $nodes[$id] ?? null;
             if (!$node || !$node->hasAttribute($attribute)) { throw new RuntimeException('Mapped page content has changed or cannot be written losslessly.'); }
             [$start,$length,$inner,$innerLength] = $ranges[(int)$node->getAttribute($attribute)];
