@@ -1,0 +1,89 @@
+<?php
+use InSpace\Nova\ContentFields;
+use InSpace\Nova\DraftWriter;
+use Magento\Cms\Api\PageRepositoryInterface;
+use Magento\Cms\Model\PageFactory;
+use Magento\Framework\App\Bootstrap;
+use Magento\Framework\App\State;
+use Magento\Store\Model\StoreManagerInterface;
+use Magento\User\Model\UserFactory;
+
+require '/app/app/bootstrap.php';
+// Magento derives non-rewritten storefront links from the current entry script.
+$_SERVER['SCRIPT_FILENAME'] = BP.'/pub/index.php';
+$services = Bootstrap::create(BP,$_SERVER)->getObjectManager();
+$services->get(State::class)->setAreaCode('adminhtml');
+$store = $services->get(StoreManagerInterface::class)->getDefaultStoreView();
+$base = rtrim($store->getBaseUrl('link',false),'/');
+if (rtrim($store->getBaseUrl('web',false),'/') !== 'http://127.0.0.1:18753') { throw new RuntimeException('This test requires the local Magento fixture.'); }
+$pages = $services->get(PageRepositoryInterface::class);
+$example = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier','demo-boswand')->getFirstItem();
+$example = $pages->getById($example->getId());
+$actor = $services->get(UserFactory::class)->create()->loadByUsername('editor');
+$writer = $services->get(DraftWriter::class);
+$slug = 'nova-test-'.bin2hex(random_bytes(8));
+$dir = sys_get_temp_dir().'/'.$slug;
+$delivery = ['id'=>'00000000-0000-4000-8000-000000000001','site_id'=>'00000000-0000-4000-8000-000000000002',
+    'client_id'=>'11','domain_id'=>'12','content_item_id'=>'13','version_number'=>1,
+    'url_id'=>'100','content_item_version_id'=>'101','source_sha256'=>str_repeat('e',64),
+    'language'=>'en-US','url'=>$base.'/'.$slug,'publication_status'=>'draft'];
+$original = $example->getContent();
+$fields = array_column(ContentFields::discover($original),'text');
+$keys = array_keys(ContentFields::discover($original));
+$plan = ['scope'=>[[(int)$store->getId()],(int)$example->getId()],
+    'values'=>['title'=>'Review page','meta_description'=>'Mapped SEO',$keys[0]=>'A & B {{test}}'],
+    'omit_on_create'=>[$keys[2]]];
+mkdir($dir,0700);
+$socket = stream_socket_server('tcp://127.0.0.1:0');
+$address = stream_socket_get_name($socket,false);
+fclose($socket);
+$origin = 'http://'.$address;
+$service = proc_open([PHP_BINARY,'-S',$address,__DIR__.'/receipt-service.php'],[1=>['file',$dir.'/http.log','a'],2=>['file',$dir.'/http.log','a']],$pipes,null,['NOVA_TEST_RECEIPTS'=>$dir.'/history']);
+try {
+    for ($i=0;$i<100;$i++) {
+        if ($probe=@stream_socket_client('tcp://'.$address)) { fclose($probe); break; }
+        usleep(20000);
+    }
+    $site = $delivery['site_id'];
+    $key = random_bytes(32);
+    \InSpace\Nova\Connection::handle($dir,$key,['operation'=>'save','base_url'=>$origin,'site_id'=>$site,'token'=>'local-receipt-test']);
+    $template = '00000000-0000-4000-8000-000000000003';
+    $attempt = '00000000-0000-4000-8000-000000000004';
+    $field = ['id'=>'heading','label'=>'Heading','required'=>true,'value_type'=>'text','constraints'=>[]];
+    $delivery['configuration'] = ['id'=>$template,'revision'=>1,'page_type'=>'service','name'=>'Region','groups'=>[],'fields'=>[$field]];
+    $delivery['content'] = ['heading'=>'Lokale inspectie'];
+    $authority = ['scope'=>$plan['scope'],'template'=>['page_type'=>'service','name'=>'Region','definition'=>['fields'=>[$field]]],
+        'targets'=>['heading'=>$keys[0]],'omissions'=>[$keys[2]]];
+    $folder = $dir.'/templates/'.hash('sha256',json_encode([$origin,$site],JSON_THROW_ON_ERROR));
+    mkdir($folder,0700,true);
+    file_put_contents($folder.'/'.$template.'-1.json',json_encode($authority,JSON_THROW_ON_ERROR));
+    $bytes = json_encode($delivery,JSON_THROW_ON_ERROR);
+    $run = fn () => \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$bytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$bytes).'"',$writer);
+    try { $run(); throw new LogicException('Accepted an acknowledgment for another event.'); }
+    catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'identity mismatch')) { throw $e; } }
+    foreach (['received_complete','publication_succeeded'] as $stage) {
+        try { $run(); throw new LogicException('Missing receipt failure.'); }
+        catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'HTTP 503')) { throw $e; } }
+        $draft = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug)->getFirstItem();
+        if (($stage === 'received_complete') === (bool)$draft->getId()) { throw new RuntimeException('Native write occurred in the wrong phase.'); }
+    }
+    $id = $run();
+    if ($id !== $run() || !$draft || $draft->isActive() || (string)$draft->getId() !== $id || !str_contains($draft->getContent(),'<h2>Lokale inspectie</h2>')) {
+        throw new RuntimeException('Receipt recovery produced a different native draft.');
+    }
+    $history = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);
+    if (array_column($history,'kind') !== ['received_complete','received_complete','received_complete','publication_succeeded','publication_succeeded']
+        || $history[0] !== $history[1] || $history[1] !== $history[2] || $history[3] !== $history[4] || $history[0]['event_id'] === $history[3]['event_id']
+        || $history[3]['publication']['native']['id'] !== $id || $history[3]['publication']['url_status'] !== 'provisional') {
+        throw new RuntimeException('Incorrect receipt identity, order or native evidence.');
+    }
+    echo "Receipt retries replayed both events around one verified native draft.\n";
+} finally {
+    proc_terminate($service);
+    proc_close($service);
+    $draft = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug)->getFirstItem();
+    if ($draft->getId() && !$draft->isActive() && $draft->getIdentifier() === $slug) { $pages->deleteById($draft->getId()); }
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($files as $file) { $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname()); }
+    rmdir($dir);
+}

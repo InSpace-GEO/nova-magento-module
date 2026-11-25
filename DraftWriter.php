@@ -23,7 +23,7 @@ final class DraftWriter
         private AclBuilder $acl
     ) {}
 
-    public function create(string $directory, array $delivery, array $plan, string $actorId): string
+    public function create(string $directory, array $delivery, array $plan, string $actorId, bool $verify = false): string
     {
         foreach (['client_id','domain_id','url_id','content_item_id','content_item_version_id'] as $key) {
             if (!DeliveryPage::decimalId($delivery[$key] ?? null)) { throw new RuntimeException('Missing delivery source identity.'); }
@@ -74,6 +74,12 @@ final class DraftWriter
         }
         $page->setContent(ContentFields::replace((string)$example->getContent(),$changes));
         $page->setIdentifier($identifier)->setStores([$storeId])->setStoreId([$storeId])->setIsActive(false);
+        $expected = [];
+        if ($verify) {
+            foreach (['title','content_heading','meta_title','meta_description','content'] as $key) {
+                $expected[$key] = (string)$page->getData($key);
+            }
+        }
         if (!is_dir($directory) && !mkdir($directory,0700,true) && !is_dir($directory)) { throw new RuntimeException('Draft storage unavailable.'); }
         $file = $directory.'/'.hash('sha256',json_encode([$storeId,$identifier],JSON_THROW_ON_ERROR));
         $lock = fopen($file.'.lock','c');
@@ -84,18 +90,24 @@ final class DraftWriter
                 $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
                 if ($record['identity'] !== $identity || empty($record['page_id'])) { throw new RuntimeException('A previous reservation for this URL requires review.'); }
                 $saved = $this->pages->getById($record['page_id']);
-                if ($saved->isActive() || $saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
-                    throw new RuntimeException('The existing review page has changed.');
+            } else {
+                if ($page->getCollection()->addStoreFilter($storeId)->addFieldToFilter('identifier',$identifier)->getSize()
+                    || $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier])) {
+                    throw new RuntimeException('The destination URL is already in use.');
                 }
-                return (string)$saved->getId();
+                $this->record($file,['identity'=>$identity]);
+                $saved = $this->pages->save($page);
+                $this->record($file,['identity'=>$identity,'page_id'=>$saved->getId()]);
+                $saved = $this->pages->getById($saved->getId());
             }
-            if ($page->getCollection()->addStoreFilter($storeId)->addFieldToFilter('identifier',$identifier)->getSize()
-                || $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier])) {
-                throw new RuntimeException('The destination URL is already in use.');
+            if ($saved->isActive() || $saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
+                throw new RuntimeException('The existing review page has changed.');
             }
-            $this->record($file,['identity'=>$identity]);
-            $saved = $this->pages->save($page);
-            $this->record($file,['identity'=>$identity,'page_id'=>$saved->getId()]);
+            foreach ($expected as $key=>$value) {
+                if ((string)$saved->getData($key) !== $value) {
+                    throw new RuntimeException('Cannot verify the stored review page against its planned content.');
+                }
+            }
             return (string)$saved->getId();
         } finally { flock($lock,LOCK_UN); fclose($lock); }
     }

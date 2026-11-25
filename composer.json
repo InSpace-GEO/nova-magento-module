@@ -6,6 +6,7 @@
     "php": "^8.3",
     "ext-sodium": "*",
     "ext-curl": "*",
+    "ramsey/uuid": "^4.0",
     "magento/module-cms": "^104.0"
   },
   "autoload": {
