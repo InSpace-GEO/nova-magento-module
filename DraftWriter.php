@@ -13,6 +13,17 @@ use RuntimeException;
 
 final class DraftWriter
 {
+    /** Only the fields copied to new CMS pages belong to a synchronized design. */
+    public static function captureExample(\Magento\Cms\Api\Data\PageInterface $page): array
+    {
+        $fields = [];
+        foreach (['title','content_heading','content','meta_title','meta_keywords','meta_description','page_layout','layout_update_xml',
+            'custom_theme','custom_root_template','custom_layout_update_xml','custom_theme_from','custom_theme_to','layout_update_selected'] as $field) {
+            $fields[$field] = $page->getData($field);
+        }
+        return $fields;
+    }
+
     public function __construct(
         private PageRepositoryInterface $pages,
         private PageFactory $factory,
@@ -38,10 +49,16 @@ final class DraftWriter
             throw new RuntimeException('The posting user cannot save CMS pages.');
         }
         [$scope,$exampleId] = $plan['scope'];
-        $example = $this->pages->getById($exampleId);
-        $stores = array_map('intval',(array)$example->getStoreId());
-        sort($stores);
-        if (!$example->isActive() || $stores !== $scope) { throw new RuntimeException('Example page or store assignment changed.'); }
+        $stores = $scope;
+        $design = $plan['example'] ?? null;
+        if ($design === null) {
+            // Revisions synchronized before example capture use the original live-page behavior.
+            $example = $this->pages->getById($exampleId);
+            $assigned = array_map('intval',(array)$example->getStoreId());
+            sort($assigned);
+            if (!$example->isActive() || $assigned !== $scope) { throw new RuntimeException('Example page or store assignment changed.'); }
+            $design = self::captureExample($example);
+        }
         $url = rtrim((string)($delivery['url'] ?? ''),'/');
         $language = strtolower(str_replace('_','-',(string)($delivery['language'] ?? '')));
         $matches = [];
@@ -60,9 +77,8 @@ final class DraftWriter
         $identifier = $matches[$storeId];
         if (!preg_match('~^[a-z0-9_-]+(?:/[a-z0-9_-]+)*$~D',$identifier)) { throw new RuntimeException('Invalid CMS page identifier.'); }
         $page = $this->factory->create();
-        foreach (['title','content_heading','content','meta_title','meta_keywords','meta_description','page_layout','layout_update_xml',
-            'custom_theme','custom_root_template','custom_layout_update_xml','custom_theme_from','custom_theme_to','layout_update_selected'] as $field) {
-            $page->setData($field,$example->getData($field));
+        foreach ($design as $field => $value) {
+            $page->setData($field,$value);
         }
         $changes = [];
         foreach ($plan['values'] + array_fill_keys($plan['omit_on_create'],null) as $field => $value) {
@@ -72,7 +88,7 @@ final class DraftWriter
                 $page->setData($field,$value ?? '');
             } else { $changes[$field] = $value; }
         }
-        $page->setContent(ContentFields::replace((string)$example->getContent(),$changes));
+        $page->setContent(ContentFields::replace((string)$design['content'],$changes));
         $page->setIdentifier($identifier)->setStores([$storeId])->setStoreId([$storeId])->setIsActive(false);
         $expected = [];
         if ($verify) {

@@ -41,6 +41,7 @@ class Rule extends Action implements HttpPostActionInterface
                 $projection = LayoutRules::handle($root.'/nova-layouts', $scope, $field,
                     ['operation'=>'project','name'=>$page->getTitle(),'contentType'=>$input['contentType'] ?? null], $available, true);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
+                $projection['example'] = \InSpace\Nova\DraftWriter::captureExample($page);
                 return $response->setData(\InSpace\Nova\Connection::syncLayout($root.'/nova-private', (string)$this->config->get('crypt/key'), $scope, $projection));
             }
             return $response->setData(LayoutRules::handle($this->directories->getPath(DirectoryList::VAR_DIR) . '/nova-layouts',

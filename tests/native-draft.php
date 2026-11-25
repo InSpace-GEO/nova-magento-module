@@ -87,8 +87,18 @@ try {
         if (trim($title->textContent) !== '') { throw new RuntimeException('The fixture theme uses a visible fallback heading.'); }
     }
     echo "Luma rendered no visible content heading for the empty field\n";
+    $linkPlan['example'] = DraftWriter::captureExample($blank);
+    $pages->delete($blank);
+    unset($blank);
+    $frozenDelivery = ['id'=>'00000000-0000-4000-8000-000000000004','url'=>$base.'/'.$slug.'-frozen']+$delivery;
+    $frozenDraft = $pages->getById($writer->create($dir,$frozenDelivery,$linkPlan,(string)$actor->getId(),true));
+    if ($frozenDraft->getContent() !== $expectedLinks || $frozenDraft->getTitle() !== 'Fallback title test') {
+        throw new RuntimeException('Deleted example changed the synchronized design.');
+    }
+    echo "Stored design created a verified review page after the example was deleted\n";
     echo "Disabled page creation, heading and SEO mapping, omission, directive preservation, replay, collision and guest visibility passed\n";
 } finally {
+    if (isset($frozenDraft) && !$frozenDraft->isActive() && $frozenDraft->getIdentifier() === $slug.'-frozen') { $pages->delete($frozenDraft); }
     if (isset($linkDraft) && !$linkDraft->isActive() && $linkDraft->getIdentifier() === $slug.'-links') { $pages->delete($linkDraft); }
     if (isset($blank) && $blank->getId() && $blank->getIdentifier() === $slug.'-blank') { $pages->delete($blank); }
     if (isset($draft) && !$draft->isActive() && $draft->getIdentifier() === $slug) { $pages->delete($draft); }
