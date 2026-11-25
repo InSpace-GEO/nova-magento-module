@@ -1,4 +1,4 @@
-"""Smoke-test the installed local admin mapping and a disabled CMS-page copy."""
+"""Smoke-test the installed local admin mapping and the design preview."""
 import html
 import re
 from pathlib import Path
@@ -24,14 +24,10 @@ dashboard.raise_for_status()
 mapping_url = next(html.unescape(url) for url in re.findall('href="([^"]+)', dashboard.text) if "/nova/mapping/" in url)
 mapping = session.get(mapping_url, timeout=30)
 mapping.raise_for_status()
-submit_url = html.unescape(re.search(r'<form method="post"[^>]* action="([^"]+/nova/mapping/draft/[^"]*)', mapping.text)[1])
-page_id = re.search(r'<option value="(\d+)"[^>]*>Service example \(nova-service-example\)', mapping.text)[1]
-draft = session.post(submit_url, data={
-    "form_key": form_key(mapping), "page_id": page_id, "field": "content_heading", "value": "Local mapped draft check",
-}, timeout=30)
-draft.raise_for_status()
-assert "/cms/page/edit/" in draft.url and "Local mapped draft check" in draft.text
+assert 'data-rule-url=' in mapping.text and 'nova-service-example' in mapping.text
+assert 'name="value"' not in mapping.text and 'data-version=' not in mapping.text
+assert '/nova/mapping/draft/' not in mapping.text
 public = session.get(base + "/nova-service-example", timeout=30)
 public.raise_for_status()
-assert "Local mapped draft check" not in public.text and "Example service description." in public.text
-print("Verified native review copy and original storefront.")
+assert "Example service description." in public.text
+print("Verified the design-only editor and original storefront.")

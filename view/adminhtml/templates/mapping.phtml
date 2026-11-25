@@ -13,13 +13,13 @@
   </section>
 <section class="nova-editor">
 <header class="nova-head"><h2>CMS pages</h2></header>
-<form method="post" class="nova-workspace" data-rule-url="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/rule')) ?>" data-mage-init='{"InSpace_Nova/js/preview":{}}' action="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/draft')) ?>">
+<form method="post" class="nova-workspace" data-rule-url="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/rule')) ?>" data-mage-init='{"InSpace_Nova/js/preview":{}}'>
   <?= $block->getBlockHtml('formkey') ?>
   <div class="nova-controls">
     <label>Example CMS page<select name="page_id" required>
       <option value="">Choose a CMS page…</option>
       <?php foreach ($block->getPages() as $page): ?>
-        <option value="<?= (int) $page->getId() ?>" data-blocked="<?= ($page->getCustomLayoutUpdateXml() || $page->getLayoutUpdateXml() || $page->getCustomLayoutUpdateSelected()) ? 1 : 0 ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
+        <option value="<?= (int) $page->getId() ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
       <?php endforeach ?>
     </select></label>
     <label>Destination field<select name="field">
@@ -37,16 +37,10 @@
           </fieldset>
           <div class="nova-rule-actions"><button type="button" class="nova-button nova-button-primary" data-save-layout disabled>Save layout</button><button type="button" class="nova-button-text" data-reload-rule hidden>Reload layout</button></div>
           <p class="nova-help" data-rule-status role="status"></p>
-        </div><label>Test copy<textarea name="value" required maxlength="255" placeholder="Write the replacement text…"></textarea></label>
-    <p class="nova-help" data-layout-warning hidden>This page has a page-specific layout update. Choose another page to create a faithful review copy.</p>
-    <button class="nova-save" type="submit">Create disabled review copy</button>
+        </div>
   </div>
   <div class="nova-preview">
   <div class="nova-toolbar"><h3>Page preview</h3>
-    <div class="nova-switch" role="group" aria-label="Preview version">
-      <button type="button" data-version="original" aria-pressed="false">Original</button>
-      <button type="button" data-version="proposed" aria-pressed="true">Proposed</button>
-    </div>
   </div>
   <iframe title="Selected page preview" sandbox="allow-same-origin"></iframe>
   <p class="nova-status" role="status"></p>
