@@ -32,7 +32,7 @@ class Rule extends Action implements HttpPostActionInterface
         sort($stores);
         try {
             return $response->setData(LayoutRules::handle($this->directories->getPath(DirectoryList::VAR_DIR) . '/nova-layouts',
-                [$stores, (int)$page->getId()], $field, $input));
+                [$stores, (int)$page->getId()], $field, $input, array_fill_keys(['title', 'content_heading', 'meta_title', 'meta_description'], true)));
         } catch (\InvalidArgumentException $error) {
             return $response->setHttpResponseCode(422)->setData(['error' => $error->getMessage()]);
         }
