@@ -10,7 +10,7 @@ if [ -f "$target/Controller/Adminhtml/Mapping/Draft.php" ]; then
     unlink "$target/Controller/Adminhtml/Mapping/Draft.php"
 fi
 cp -R /extension/Block /extension/Console /extension/Controller /extension/etc /extension/view "$target/"
-cp /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/Connection.php /extension/DeliveryPage.php /extension/TemplateSync.php /extension/ContentFields.php /extension/composer.json "$target/"
+cp /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/Connection.php /extension/DeliveryPage.php /extension/DeliveryPlan.php /extension/TemplateSync.php /extension/ContentFields.php /extension/composer.json "$target/"
 
 # Developer mode regenerates this interceptor when the controller signature changes.
 interceptor=/app/generated/code/InSpace/Nova/Controller/Adminhtml/Mapping/Rule/Interceptor.php
