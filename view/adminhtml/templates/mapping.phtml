@@ -1,18 +1,53 @@
-<form method="post" data-mage-init='{"InSpace_Nova/js/preview":{}}' action="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/draft')) ?>">
-    <?= $block->getBlockHtml('formkey') ?>
-    <label>Example CMS page <select name="page_id" required>
-        <?php foreach ($block->getPages() as $page): ?>
-            <option value="<?= (int) $page->getId() ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
-        <?php endforeach ?>
+<div class="nova-publishing-app" data-nova-wizard>
+  <header class="nova-brand-header"><span class="nova-wordmark" role="img" aria-label="InSpace"></span><div class="nova-brand-product"><span class="nova-brand-title">NOVA Publishing</span><span class="nova-brand-caption">Magento Open Source</span></div></header>
+  <h2 class="nova-layout-title">Layout setup</h2>
+  <nav class="nova-steps" aria-label="Layout setup steps" hidden>
+    <button type="button" data-step="1">1. Destination &amp; approach</button>
+    <button type="button" data-step="2">2. Choose a design</button>
+    <button type="button" data-step="3">3. Content rules</button>
+  </nav>
+  <section data-destination hidden class="nova-destination">
+    <h3>Destination &amp; approach</h3><p>Choose where the content belongs. A static template uses the fields of an existing page or entry.</p>
+    <label class="nova-type">NOVA content type<select data-type><option value="service">Service</option><option value="informative">Informative</option><option value="category">Category</option></select></label>
+    <div class="nova-choices"></div>
+  </section>
+<section class="nova-editor">
+<header class="nova-head"><h2>CMS pages</h2></header>
+<form method="post" class="nova-workspace" data-rule-url="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/rule')) ?>" data-mage-init='{"InSpace_Nova/js/preview":{}}' action="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/draft')) ?>">
+  <?= $block->getBlockHtml('formkey') ?>
+  <div class="nova-controls">
+    <label>Example CMS page<select name="page_id" required>
+      <option value="">Choose a CMS page…</option>
+      <?php foreach ($block->getPages() as $page): ?>
+        <option value="<?= (int) $page->getId() ?>" data-blocked="<?= ($page->getCustomLayoutUpdateXml() || $page->getLayoutUpdateXml() || $page->getCustomLayoutUpdateSelected()) ? 1 : 0 ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
+      <?php endforeach ?>
     </select></label>
-    <label>Destination field <select name="field">
-        <option value="title">Page title</option>
-        <option value="content_heading">Content heading</option>
-        <option value="meta_title">SEO title</option>
-        <option value="meta_description">Meta description</option>
+    <label>Destination field<select name="field">
+      <option value="content_heading">Content heading</option>
+      <option value="title">Page title</option>
+      <option value="meta_title">SEO title</option>
+      <option value="meta_description">Meta description</option>
     </select></label>
-    <label>Proposed copy <textarea name="value" required maxlength="255"></textarea></label>
-    <p role="status"></p>
-    <iframe title="Example storefront page" sandbox="allow-same-origin" width="100%" height="280"></iframe>
-    <button class="action-primary" type="submit">Create disabled review copy</button>
+    <div class="nova-rules">
+          <label>Field purpose<select name="purpose"><option value="content">Article content</option><option value="unmapped">Unmapped</option><option value="h1">Page heading</option><option value="title">SEO title</option><option value="meta_description">Meta description</option></select></label>
+          <details><summary>Optional content instructions</summary><label>Instructions<textarea name="instructions" maxlength="1000" placeholder="Describe what belongs in this field."></textarea></label></details>
+          <div class="nova-rule-actions"><button type="button" class="nova-button nova-button-primary" data-save-rule>Save content rule</button><button type="button" class="nova-button-text" data-reload-rule hidden>Reload saved rule</button></div>
+          <p class="nova-help" data-rule-status role="status"></p>
+          <details data-saved-fields hidden><summary>Saved field rules</summary><div class="nova-rule-actions"></div></details>
+        </div><label>Test copy<textarea name="value" required maxlength="255" placeholder="Write the replacement text…"></textarea></label>
+    <p class="nova-help" data-layout-warning hidden>This page has a page-specific layout update. Choose another page to create a faithful review copy.</p>
+    <button class="nova-save" type="submit">Create disabled review copy</button>
+  </div>
+  <div class="nova-preview">
+  <div class="nova-toolbar"><h3>Page preview</h3>
+    <div class="nova-switch" role="group" aria-label="Preview version">
+      <button type="button" data-version="original" aria-pressed="false">Original</button>
+      <button type="button" data-version="proposed" aria-pressed="true">Proposed</button>
+    </div>
+  </div>
+  <iframe title="Selected page preview" sandbox="allow-same-origin"></iframe>
+  <p class="nova-status" role="status"></p>
+</div>
 </form>
+</section>
+</div>
