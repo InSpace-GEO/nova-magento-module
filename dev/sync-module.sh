@@ -11,3 +11,14 @@ if [ -f "$target/Controller/Adminhtml/Mapping/Draft.php" ]; then
 fi
 cp -R /extension/Block /extension/Console /extension/Controller /extension/etc /extension/view "$target/"
 cp /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/composer.json "$target/"
+
+# Give browsers fresh Magento asset URLs when the local editor changes.
+version_file=/app/pub/static/deployed_version.txt
+checksum_file=/app/var/nova-editor-assets.sha256
+if [ -f "$version_file" ]; then
+    checksum=$(cd "$target" && find view/adminhtml -type f -exec sha256sum {} + | LC_ALL=C sort | sha256sum)
+    if [ "$checksum" != "$(cat "$checksum_file" 2>/dev/null || true)" ]; then
+        printf '%s' "$(date +%s%N)" > "$version_file"
+        printf '%s\n' "$checksum" > "$checksum_file"
+    fi
+fi

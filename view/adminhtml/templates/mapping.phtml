@@ -16,7 +16,7 @@
 <form method="post" class="nova-workspace" data-rule-url="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/rule')) ?>" data-mage-init='{"InSpace_Nova/js/preview":{}}'>
   <?= $block->getBlockHtml('formkey') ?>
   <div class="nova-controls">
-    <label>Example CMS page<select name="page_id" required>
+    <label class="nova-example-picker">Example CMS page<select name="page_id" required>
       <option value="">Choose a CMS page…</option>
       <?php foreach ($block->getPages() as $page): ?>
         <option value="<?= (int) $page->getId() ?>" data-url="<?= $escaper->escapeUrl($block->previewUrl($page)) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
