@@ -9,8 +9,20 @@ mkdir -p "$target"
 if [ -f "$target/Controller/Adminhtml/Mapping/Draft.php" ]; then
     unlink "$target/Controller/Adminhtml/Mapping/Draft.php"
 fi
-cp -R /extension/Block /extension/Console /extension/Controller /extension/etc /extension/view "$target/"
-cp /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/Connection.php /extension/DeliveryPage.php /extension/DeliveryPlan.php /extension/TemplateSync.php /extension/DeliveryWorker.php /extension/DraftDelivery.php /extension/DraftWriter.php /extension/ContentFields.php /extension/composer.json "$target/"
+cp -R /extension/Block /extension/Console /extension/bin /extension/Controller /extension/etc /extension/view "$target/"
+cp /extension/ReadyWake.php /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/Connection.php /extension/DeliveryPage.php /extension/DeliveryPlan.php /extension/TemplateSync.php /extension/DeliveryWorker.php /extension/DraftDelivery.php /extension/DraftWriter.php /extension/ContentFields.php /extension/composer.json "$target/"
+
+# Developer installations cache controller names independently of the config cache.
+if [ -f /app/app/etc/env.php ]; then
+    php -r 'require "/app/app/bootstrap.php";
+$o=\Magento\Framework\App\Bootstrap::create(BP,$_SERVER)->getObjectManager();
+$cache=$o->get(\Magento\Framework\App\Interception\Cache\CompiledConfig::class);
+$cache->remove("app_action_list");'
+fi
+connection_interceptor=/app/generated/code/InSpace/Nova/Controller/Adminhtml/Mapping/Connection/Interceptor.php
+if [ -f "$connection_interceptor" ] && ! grep -q 'UserFactory' "$connection_interceptor"; then
+    unlink "$connection_interceptor"
+fi
 
 # Developer mode regenerates this interceptor when the controller signature changes.
 interceptor=/app/generated/code/InSpace/Nova/Controller/Adminhtml/Mapping/Rule/Interceptor.php

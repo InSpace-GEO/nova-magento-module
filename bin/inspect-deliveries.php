@@ -49,12 +49,14 @@ function uuid(mixed $value): bool
 }
 
 try {
+    $listen = in_array('--listen-ready',$argv,true);
+    $ready = $listen || in_array('--consume-ready',$argv,true);
     $base = rtrim((string)getenv('NOVA_SERVICE_URL'), '/');
     $site = getenv('NOVA_SITE_ID');
     $token = getenv('NOVA_SITE_TOKEN');
     $record = null;
-    if (!$base && !$site && !$token) {
-        $root = realpath((string)(getenv('NOVA_CMS_ROOT') ?: getcwd()));
+    if ($ready || (!$base && !$site && !$token)) {
+        $root = realpath($ready ? getcwd() : (string)(getenv('NOVA_CMS_ROOT') ?: getcwd()));
         if (!$root || !is_file($root.'/app/bootstrap.php')) {
             throw new RuntimeException('Run from the CMS root to use the saved NOVA connection.');
         }
@@ -64,7 +66,23 @@ try {
     $services = \Magento\Framework\App\Bootstrap::create(BP, $_SERVER)->getObjectManager();
         $directory = $services->get(\Magento\Framework\App\Filesystem\DirectoryList::class)->getPath('var').'/nova-private';
         $key = (string)$services->get(\Magento\Framework\App\DeploymentConfig::class)->get('crypt/key');
+        if ($listen) {
+            while (true) {
+                if (is_file($directory.'/connection.bin')) {
+                    $credentials = \InSpace\Nova\Connection::inspection($directory, $key, ['operation'=>'cliCredentials']);
+                    $wake = \InSpace\Nova\ReadyWake::path($directory,$credentials['base_url'],$credentials['site_id']);
+                    if ($credentials['posting_user_id'] !== '' && \InSpace\Nova\ReadyWake::pending($wake)) {
+                        $process = proc_open([PHP_BINARY,__FILE__,'--consume-ready'],[], $pipes,$root);
+                        if (is_resource($process)) { proc_close($process); }
+                        sleep(30);
+                    }
+                }
+                sleep(1);
+            }
+        }
+        if ($ready && !is_file($directory.'/connection.bin')) { exit(0); }
         $credentials = \InSpace\Nova\Connection::inspection($directory, $key, ['operation'=>'cliCredentials']);
+        if ($ready && $credentials['posting_user_id'] === '') { exit(0); }
         ['base_url'=>$base,'site_id'=>$site,'token'=>$token] = $credentials;
         $record = static function (string $message, string $id = '') use ($directory, $key, $base, $site): void {
             \InSpace\Nova\Connection::inspection($directory, $key, ['operation'=>'cliLog', 'site_id'=>$site,
@@ -78,10 +96,10 @@ try {
         || !uuid($site) || !$token || preg_match('/[\r\n\x00]/', $token)) {
         throw new RuntimeException('Configure NOVA_SERVICE_URL, NOVA_SITE_ID and NOVA_SITE_TOKEN.');
     }
-    $worker = in_array('--work-drafts',$argv,true);
+    $worker = $ready || in_array('--work-drafts',$argv,true);
     $report = in_array('--deliver-draft',$argv,true);
     $draftId = ($report || in_array('--create-draft',$argv,true)) ? getenv('NOVA_CREATE_DRAFT_DELIVERY') : null;
-    $actorId = getenv('NOVA_POSTING_USER_ID') ?: '';
+    $actorId = $ready ? $credentials['posting_user_id'] : (getenv('NOVA_POSTING_USER_ID') ?: '');
     if ($worker && (!$actorId || !isset($directory) || $draftId !== null || in_array('--plan',$argv,true))) {
         throw new RuntimeException('The draft worker requires the saved site connection, one posting user and no other mode.');
     }
@@ -94,7 +112,7 @@ try {
     if ($planning && !isset($directory)) { throw new RuntimeException('Use the saved site connection when resolving synchronized layouts.'); }
     $path = "$base/v1/sites/$site/deliveries";
     require_once __DIR__.'/../DeliveryPage.php';
-    $cursor = getenv('NOVA_DISCOVERY_CURSOR');
+    $cursor = $ready ? false : getenv('NOVA_DISCOVERY_CURSOR');
     $cursor = $cursor === false || $cursor === '' ? null : $cursor;
     if ($cursor !== null && !\InSpace\Nova\DeliveryPage::decimalId($cursor)) {
         throw new RuntimeException('Invalid NOVA_DISCOVERY_CURSOR.');
@@ -105,7 +123,7 @@ try {
     $directory ??= null;
     $key ??= null;
     $services ??= null;
-    $processItem = static function (array $item) use ($report,$worker,$draftId,$actorId,$path,$token,$site,$base,$record,$planning,$directory,$key,$services): array {
+    $processItem = static function (array $item) use ($ready,$report,$worker,$draftId,$actorId,$path,$token,$site,$base,$record,$planning,$directory,$key,$services): array {
         $id = $item['id'];
         [$bytes, $headers] = readService("$path/$id", $token);
         if (($headers['etag'] ?? []) !== ['"' . hash('sha256', $bytes) . '"'] ||
@@ -125,7 +143,7 @@ try {
         $result = ['delivery_id' => $id, 'version_id' => $snapshot['content_item_version_id']];
         if ($worker || $id === $draftId) {
             $result['draft_id'] = ($worker || $report)
-                ? \InSpace\Nova\Connection::deliverDraft($directory,$key,$base,$site,$bytes,$actorId,$headers['x-nova-attempt-id'][0],$headers['etag'][0],$services->get(\InSpace\Nova\DraftWriter::class))
+                ? \InSpace\Nova\Connection::deliverDraft($directory,$key,$base,$site,$bytes,$actorId,$headers['x-nova-attempt-id'][0],$headers['etag'][0],$services->get(\InSpace\Nova\DraftWriter::class),$ready)
                 : \InSpace\Nova\Connection::createDraft($directory,$key,$base,$site,$snapshot,$actorId,$services->get(\InSpace\Nova\DraftWriter::class));
             if ($worker || $report) { $record('Draft delivery confirmed',$id); }
         }
@@ -145,7 +163,8 @@ try {
         }
     };
     if ($worker) {
-        $result = \InSpace\Nova\DeliveryWorker::run($directory,$base,$site,$discover,$process);
+        $run = fn () => \InSpace\Nova\DeliveryWorker::run($directory,$base,$site,$discover,$process);
+        $result = $ready ? \InSpace\Nova\ReadyWake::drain(\InSpace\Nova\ReadyWake::path($directory,$base,$site),$run) : $run();
         echo json_encode($result,JSON_THROW_ON_ERROR).PHP_EOL;
         exit(empty($result['errors']) ? 0 : 1);
     }

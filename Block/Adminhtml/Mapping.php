@@ -18,6 +18,12 @@ class Mapping extends Template
         return $this->pages->create()->addFieldToFilter('is_active', 1);
     }
 
+    public function readyUrl(): string
+    {
+        $store = $this->stores->getDefaultStoreView();
+        return $store ? rtrim($store->getBaseUrl(),'/').'/novaposting/posting/ready' : '';
+    }
+
     public function previewUrl($page): string
     {
         $ids = array_map('intval', (array)$page->getStoreId());

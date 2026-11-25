@@ -11,7 +11,7 @@ use Magento\Framework\Controller\Result\JsonFactory;
 class Connection extends Action implements HttpPostActionInterface
 {
     public const ADMIN_RESOURCE = 'Magento_Config::config';
-    public function __construct(Action\Context $context, private DirectoryList $dirs, private DeploymentConfig $config, private JsonFactory $json)
+    public function __construct(Action\Context $context, private DirectoryList $dirs, private DeploymentConfig $config, private JsonFactory $json, private \Magento\User\Model\UserFactory $users)
     {
         parent::__construct($context);
     }
@@ -19,8 +19,20 @@ class Connection extends Action implements HttpPostActionInterface
     {
         $response = $this->json->create();
         try {
+            $input = $this->getRequest()->getPostValue();
+            unset($input['posting_user_id']);
+            if (($input['operation'] ?? '') === 'save' && array_key_exists('posting_username',$input)) {
+                if (!is_string($input['posting_username'])) { throw new \InvalidArgumentException('Enter a Magento admin username.'); }
+                $username = trim($input['posting_username']);
+                $actor = $username === '' ? null : $this->users->create()->loadByUsername($username);
+                if ($actor && (!$actor->getId() || !$actor->getIsActive())) {
+                    throw new \InvalidArgumentException('Choose an active Magento admin user.');
+                }
+                $input['posting_user_id'] = (string)$actor?->getId();
+                $input['posting_username'] = (string)$actor?->getUserName();
+            }
             return $response->setData(\InSpace\Nova\Connection::handle($this->dirs->getPath(DirectoryList::VAR_DIR).'/nova-private',
-                (string)$this->config->get('crypt/key'), $this->getRequest()->getPostValue()));
+                (string)$this->config->get('crypt/key'), $input));
         } catch (\InvalidArgumentException|\RuntimeException $e) {
             return $response->setHttpResponseCode(422)->setData(['error'=>$e->getMessage()]);
         }
