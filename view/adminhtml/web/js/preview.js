@@ -524,6 +524,11 @@ function setup(form) {
       }
       const item = contentFields[handle];
       if (!item) return [];
+      if (item.tag === 'img') {
+        const images = [...region.querySelectorAll('.column.main img')].filter(node => (node.getAttribute('alt') || '') === item.text);
+        const exact = images.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src);
+        return exact.length ? exact : item.text ? images : [];
+      }
       return [...region.querySelectorAll('.column.main '+item.tag)].filter(node =>
         node.childElementCount === 0 && node.textContent.trim().replace(/\s+/g,' ') === item.text
         && (!item.href || node.getAttribute('href') === item.href));

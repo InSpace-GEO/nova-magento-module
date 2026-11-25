@@ -22,6 +22,8 @@ $categories = $services->get(CategoryRepositoryInterface::class);
 $products = $services->get(ProductRepositoryInterface::class);
 $root = $categories->get($store->getRootCategoryId(), 0);
 foreach ([
+    ['demo-drukproef', 'Een drukproef beoordelen', '1column', 'Controleer het logo op de digitale drukproef.',
+        '<figure><img src="{{view url=\'images/logo.svg\'}}" width="180" alt="Logo op de drukproef"><figcaption>Controleer de vorm en de vrije ruimte rond het logo.</figcaption></figure>'],
     ['demo-boswand', 'Een boswand kiezen', '1column', 'Een meet- en kleuradvies voor een bosmotief op maat.',
         '<article><h2>Van staal naar wand</h2><p>Leg twee kleurstalen naast het raam en vergelijk ze in ochtend- en avondlicht.</p><h2>Meet de uitsnede</h2><p>Teken deuren en meubels op de schets van de wand.</p><a href="{{store url=\'demo-bosmotieven.html\'}}">Bekijk bosmotieven</a></article>'],
     ['demo-etalage', 'De voorjaarsvitrine opbouwen', '2columns-left', 'Een praktische opstelling voor een seizoensetalage.',

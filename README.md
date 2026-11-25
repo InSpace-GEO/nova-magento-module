@@ -10,6 +10,8 @@ With saved credentials, run the delivery inspector with `--plan` to resolve each
 
 ## Guided layout editor
 
+Select a storefront image or its **Image description** field to map NOVA alt text. The module writes the description on that CMS page and preserves the image source. Choosing **Leave image description empty on new pages** writes an empty alt attribute for decorative images. Try the **Een drukproef beoordelen** example in the local demo catalog.
+
 Sync captures the example CMS page’s content, metadata and page design settings in the site's private revision storage. Editing or deleting the example later leaves that revision usable. Sync again to capture edits for future deliveries. Revisions created before this feature continue to use their live example.
 
 New layouts share their field rules across examples of the same destination and NOVA content type. When you choose another example in step 2, saving asks you to confirm the change. Syncing that revision keeps the posting-service template ID. Deliveries for an earlier revision still refer to its original example. Layouts saved before this change keep their example-specific history.

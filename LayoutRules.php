@@ -26,6 +26,10 @@ final class LayoutRules
 
     private static function textPurposes(string $handle, string $type, bool $optional = true): array
     {
+        if (preg_match('/^image_alt_[0-9a-f]{64}$/D',$handle)) {
+            return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Leave image description empty on new pages'] : [])
+                + ['image_alt'=>'Image description','custom'=>'Custom purpose'];
+        }
         if (preg_match('/^link_url_[0-9a-f]{64}$/D',$handle)) {
             return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Omit this link URL from new pages'] : [])
                 + ['link_url'=>'Link URL','custom'=>'Custom purpose'];

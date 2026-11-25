@@ -52,7 +52,8 @@ try {
     } catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'already in use')) { throw $e; } }
     $anchor = '<a data-href="/keep" title="href=fake >" HREF=\'/old\'>Label</a>';
     $directive = '<a href="{{store url=\'products\'}}">Products</a>';
-    $markup = '<p>Blank heading fixture</p>'.$anchor.$directive;
+    $images = '<img data-alt="keep" src="/first.jpg" ALT=\'Old &amp; image\'><img src="/second.jpg"/><img src="/third.jpg" alt="Decorative">';
+    $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images;
     $blank = $services->get(PageFactory::class)->create()->setIdentifier($slug.'-blank')->setStores([(int)$store->getId()])
         ->setTitle('Fallback title test')->setContentHeading('')->setContent($markup)->setIsActive(true);
     $blank = $pages->save($blank);
@@ -60,6 +61,8 @@ try {
     $links = array_keys(array_filter($inventory, fn ($item) => $item['tag'] === 'a'));
     if (count($links) !== 3) { throw new RuntimeException('Expected two labels and one literal URL.'); }
     [$label,$url,$directiveLabel] = $links;
+    $alts = array_keys(array_filter($inventory,fn ($item) => $item['tag'] === 'img'));
+    if (count($alts) !== 3 || $inventory[$alts[0]]['text'] !== 'Old & image') { throw new RuntimeException('Missing native alt text inventory.'); }
     if (ContentFields::replace($markup,[$url=>null]) !== str_replace(" HREF='/old'",'',$markup)
         || ContentFields::replace($markup,[$label=>null]) !== str_replace('>Label<','><',$markup)) {
         throw new RuntimeException('Link omission changed surrounding markup.');
@@ -70,9 +73,13 @@ try {
     $linkDelivery = ['id'=>'00000000-0000-4000-8000-000000000003','url'=>$base.'/'.$slug.'-links']+$delivery;
     $linkPlan = ['scope'=>[[(int)$store->getId()],(int)$blank->getId()],
         'values'=>[$url=>'https://example.org/search?a=1&b=2',$label=>'Find & compare',$directiveLabel=>'Catalog'],'omit_on_create'=>[]];
+    $linkPlan['values'] += [$alts[0]=>'First & second',$alts[1]=>'New "description"'];
+    $linkPlan['omit_on_create'][] = $alts[2];
     $linkDraft = $pages->getById($writer->create($dir,$linkDelivery,$linkPlan,(string)$actor->getId()));
     $expectedLinks = str_replace(['/old','>Label<','>Products<'],
         ['https://example.org/search?a=1&amp;b=2','>Find &amp; compare<','>Catalog<'],$markup);
+    $expectedLinks = str_replace(['Old &amp; image','<img src="/second.jpg"','alt="Decorative"'],
+        ['First &amp; second','<img alt="New &quot;description&quot;" src="/second.jpg"','alt=""'],$expectedLinks);
     if ($linkDraft->isActive() || $linkDraft->getContent() !== $expectedLinks || $pages->getById($blank->getId())->getContent() !== $markup) {
         throw new RuntimeException('Link draft or source markup mismatch.');
     }

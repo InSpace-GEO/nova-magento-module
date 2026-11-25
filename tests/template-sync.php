@@ -1,5 +1,6 @@
 <?php
 use InSpace\Nova\Connection;
+use InSpace\Nova\ContentFields;
 use InSpace\Nova\DeliveryPlan;
 require __DIR__."/../DeliveryPlan.php";
 use InSpace\Nova\LayoutRules;
@@ -64,8 +65,10 @@ try {
     catch (RuntimeException $e) { checked(str_contains($e->getMessage(),'required delivery value')); }
     checked(count(glob("$dir/templates/*/".$first['template_id']."-*.json")) === 2);
     $link = 'link_url_'.str_repeat('b',64);
-    $available = ['intro'=>true,$link=>true];
+    $alt = array_key_first(ContentFields::discover('<img src="/wall.jpg" alt="Wall">'));
+    $available = ['intro'=>true,$link=>true,$alt=>true];
     LayoutRules::handle("$dir/layouts",$scope,$link,['revision'=>'2','purpose'=>'link_url']+$rules,$available);
+    LayoutRules::handle("$dir/layouts",$scope,$alt,['revision'=>'3','purpose'=>'image_alt']+$rules,$available);
     $urlProjection = LayoutRules::handle("$dir/layouts",$scope,$link,$project,$available);
     $urlProjection += ['design'=>$design,'source'=>$scope];
     $latest = $sync($urlProjection);
@@ -75,6 +78,9 @@ try {
     $urlId = array_search($link,$urlProjection['targets'],true);
     checked(array_column($config['fields'],'value_type','id')[$urlId] === 'url');
     $urlDelivery = ['configuration'=>$config,'content'=>$delivery['content']+[$urlId=>'https://example.org/test']]+$delivery;
+    $altId = array_search($alt,$urlProjection['targets'],true);
+    $urlDelivery['content'][$altId] = 'A forest wall';
+    checked($resolve($urlDelivery)['values'][$alt] === 'A forest wall');
     checked($resolve($urlDelivery)['values'][$link] === 'https://example.org/test');
     $urlDelivery['content'][$urlId] = 'javascript:void(0)';
     try { $resolve($urlDelivery); throw new LogicException('Unsafe URL accepted'); }

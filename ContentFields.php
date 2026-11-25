@@ -76,6 +76,43 @@ final class ContentFields
         return $fields;
     }
 
+    /** Locate alt attributes in the original tag so image URLs and Page Builder directives stay intact. */
+    private static function imageDescriptions(string $html): array
+    {
+        $marker = 'data-nova-'.bin2hex(random_bytes(12));
+        $tags = [];
+        $marked = preg_replace_callback('~<img(?=[\s/>])((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>~i', static function ($match) use ($marker,&$tags) {
+            $index = count($tags);
+            $tags[] = $match[1];
+            return '<img '.$marker.'="'.$index.'"'.substr($match[0][0],4);
+        },$html,flags:PREG_OFFSET_CAPTURE);
+        if (!$tags || $marked === null) { return []; }
+        $doc = new DOMDocument();
+        $doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$marked.'</body></html>',LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $fields = [];
+        $attribute = '~\G\s+([^\s=/"\'<>]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>\x60]+)))?~';
+        foreach ((new DOMXPath($doc))->query('//body//img[@'.$marker.']') as $node) {
+            [$attrs,$base] = $tags[(int)$node->getAttribute($marker)];
+            $offset = 0;
+            $range = null;
+            while (preg_match($attribute,$attrs,$part,PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL,$offset)) {
+                $offset += strlen($part[0][0]);
+                if (strcasecmp($part[1][0],'alt') !== 0) { continue; }
+                if ($range !== null || ($part[2][1] < 0 && $part[3][1] < 0)) { continue 2; }
+                [$raw,$pos] = $part[2][1] >= 0 ? $part[2] : $part[3];
+                $range = [$base+$pos,strlen($raw)];
+            }
+            $alt = $node->getAttribute('alt');
+            if (!in_array(trim(substr($attrs,$offset)),['','/'],true) || str_contains($alt,'{{')) { continue; }
+            $src = $node->getAttribute('src');
+            $label = $alt !== '' ? $alt : ($src !== '' ? $src : 'Image');
+            $key = 'image_alt_'.hash('sha256',$node->getNodePath());
+            $fields[$key] = [['tag'=>'img','text'=>$alt,'src'=>$src,'label'=>'Image description · '.mb_strimwidth($label,0,64,'…')],
+                $range ?? [$base,0],$range === null];
+        }
+        return $fields;
+    }
+
     public static function discover(string $html): array
     {
         if ($html === '' || strlen($html) > 1048576) { return []; }
@@ -85,7 +122,7 @@ final class ContentFields
             $tag = $node->nodeName;
             $fields[$id] = ['tag'=>$tag, 'text'=>$text, 'label'=>strtoupper($tag).' · '.mb_strimwidth($text,0,64,'…')];
         }
-        return $fields + array_map(static fn ($link) => $link[0], self::links($html));
+        return $fields + array_map(static fn ($item) => $item[0], self::links($html) + self::imageDescriptions($html));
     }
 
     /** Patch the original byte spans so unrelated Page Builder markup and directives survive serialization. */
@@ -107,7 +144,14 @@ final class ContentFields
         $nodes = self::nodes($marked);
         $edits = [];
         $links = self::links($html);
+        $images = self::imageDescriptions($html);
         foreach ($changes as $id => $value) {
+            if (isset($images[$id])) {
+                [,[$offset,$length],$insert] = $images[$id];
+                $safe = strtr(htmlspecialchars($value ?? '',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'),['{'=>'&#123;','}'=>'&#125;']);
+                $edits[] = [$offset,$length,$insert ? ' alt="'.$safe.'"' : $safe];
+                continue;
+            }
             if (isset($links[$id])) {
                 if ($value !== null && isset($links[$id][0]['href']) && !self::validLink($value)) {
                     throw new RuntimeException('Invalid destination URL.');
