@@ -39,12 +39,12 @@ class Rule extends Action implements HttpPostActionInterface
                 $scope = [$stores, (int)$page->getId()];
                 $root = $this->directories->getPath(DirectoryList::VAR_DIR);
                 $projection = LayoutRules::handle($root.'/nova-layouts', $scope, $field,
-                    ['operation'=>'project','name'=>$page->getTitle(),'contentType'=>$input['contentType'] ?? null], $available);
+                    ['operation'=>'project','name'=>$page->getTitle(),'contentType'=>$input['contentType'] ?? null], $available, true);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
                 return $response->setData(\InSpace\Nova\Connection::syncLayout($root.'/nova-private', (string)$this->config->get('crypt/key'), $scope, $projection));
             }
             return $response->setData(LayoutRules::handle($this->directories->getPath(DirectoryList::VAR_DIR) . '/nova-layouts',
-                [$stores, (int)$page->getId()], $field, $input, $available) + ['contentFields'=>$contentFields]);
+                [$stores, (int)$page->getId()], $field, $input, $available, true) + ['contentFields'=>$contentFields]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error' => $error->getMessage()]);
         }
