@@ -4,6 +4,8 @@
   "type": "magento2-module",
   "require": {
     "php": "^8.3",
+    "ext-sodium": "*",
+    "ext-curl": "*",
     "magento/module-cms": "^104.0"
   },
   "autoload": {

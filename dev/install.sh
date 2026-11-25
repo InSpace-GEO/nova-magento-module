@@ -9,3 +9,4 @@ php bin/magento cache:flush
 chown -R application:application var generated pub/static pub/media app/etc
 sh /extension/dev/web.sh
 su -s /bin/sh application -c 'php /extension/dev/example.php'
+su -s /bin/sh application -c 'php /extension/dev/demo-catalog.php && php bin/magento indexer:reindex catalog_category_product catalog_product_category catalogsearch_fulltext'

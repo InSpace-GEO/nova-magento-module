@@ -1,0 +1,85 @@
+<?php
+
+use Magento\Catalog\Api\CategoryRepositoryInterface;
+use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\CategoryFactory;
+use Magento\Catalog\Model\ProductFactory;
+use Magento\Cms\Api\PageRepositoryInterface;
+use Magento\Cms\Model\PageFactory;
+use Magento\Framework\App\Bootstrap;
+use Magento\Framework\App\State;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Store\Model\StoreManagerInterface;
+
+require '/app/app/bootstrap.php';
+$services = Bootstrap::create(BP, $_SERVER)->getObjectManager();
+$services->get(State::class)->setAreaCode('adminhtml');
+$store = $services->get(StoreManagerInterface::class)->getDefaultStoreView();
+if (parse_url($store->getBaseUrl(), PHP_URL_HOST) !== '127.0.0.1' || parse_url($store->getBaseUrl(), PHP_URL_PORT) !== 18753) {
+    throw new RuntimeException('This fixture requires the local preview store.');
+}
+$categories = $services->get(CategoryRepositoryInterface::class);
+$products = $services->get(ProductRepositoryInterface::class);
+$root = $categories->get($store->getRootCategoryId(), 0);
+foreach ([
+    ['demo-boswand', 'Een boswand kiezen', '1column', 'Een meet- en kleuradvies voor een bosmotief op maat.',
+        '<article><h2>Van staal naar wand</h2><p>Leg twee kleurstalen naast het raam en vergelijk ze in ochtend- en avondlicht.</p><h2>Meet de uitsnede</h2><p>Teken deuren en meubels op de schets van de wand.</p><a href="{{store url=\'demo-bosmotieven.html\'}}">Bekijk bosmotieven</a></article>'],
+    ['demo-etalage', 'De voorjaarsvitrine opbouwen', '2columns-left', 'Een praktische opstelling voor een seizoensetalage.',
+        '<section><h2>Drie presentatieniveaus</h2><p>Combineer een lage sokkel, een losse drager en een rustige achtergrond.</p></section><aside><h2>Checklist</h2><ul><li>Zichtlijn vanaf de straat</li><li>Ruimte rond de producten</li><li>Verlichting na sluitingstijd</li></ul></aside>'],
+    ['demo-wandmeting', 'Wandmeting voor behang op maat', '2columns-right', 'Zo bereid je een wandmeting voor.',
+        '<section><h2>Opname op locatie</h2><p>Meet links, rechts en in het midden. Noteer plinten en uitstekende delen apart.</p></section><details><summary>Wat leg ik vast?</summary><p>Een schets met afmetingen en een overzichtsfoto.</p></details>'],
+] as [$identifier, $heading, $layout, $summary, $body]) {
+    $page = $services->get(PageFactory::class)->create();
+    if ($page->getCollection()->addFieldToFilter('identifier', $identifier)->getSize()) {
+        continue;
+    }
+    $page->setIdentifier($identifier)->setStores([$store->getId()])->setTitle($heading)->setContentHeading($heading)
+        ->setContent($body)->setPageLayout($layout)->setMetaTitle($heading)->setMetaDescription($summary)->setIsActive(true);
+    $services->get(PageRepositoryInterface::class)->save($page);
+}
+foreach ([
+    ['demo-bosmotieven', 'Bosmotieven', 'Wandbeelden in zachte groentinten.', [
+        ['NOVA-DEMO-BERK', 'Berkenwand in ochtendlicht', 'Rustig patroon met slanke stammen.', 35],
+        ['NOVA-DEMO-DEN', 'Dennenrand in de mist', 'Panoramisch motief voor een brede wand.', 42],
+    ]],
+    ['demo-presentatiemateriaal', 'Presentatiemateriaal', 'Modulaire dragers voor een seizoensetalage.', [
+        ['NOVA-DEMO-SOKKEL', 'Lage etalagesokkel', 'Een houten basis voor kleine objecten.', 59],
+        ['NOVA-DEMO-TRAP', 'Presentatietrap met drie niveaus', 'Een compacte opstelling voor smalle vitrines.', 78],
+    ]],
+] as [$key, $name, $description, $items]) {
+    $factory = $services->get(CategoryFactory::class);
+    $category = $factory->create()->getCollection()->setStoreId(0)->addAttributeToFilter('url_key', $key)
+        ->addAttributeToFilter('parent_id', $root->getId())->getFirstItem();
+    if (!$category->getId()) {
+        $category = $factory->create()->setStoreId(0)->setName($name)->setUrlKey($key)->setIsActive(true)
+            ->setIncludeInMenu(true)->setParentId($root->getId())
+            ->setDescription($description)->setMetaTitle($name)->setMetaDescription($description);
+        $category = $categories->save($category);
+    }
+    $category = $categories->get($category->getId(), 0);
+    if ($category->getPath() === $root->getPath()) {
+        // Magento appends the entity ID to a pending path in its category save hook.
+        $category->setPath($root->getPath() . '/');
+        $category->save();
+    }
+    foreach ($items as [$sku, $title, $copy, $price]) {
+        try {
+            $existing = $products->get($sku);
+            if (!$existing->getCategoryIds()) {
+                $services->get(\Magento\Catalog\Api\CategoryLinkManagementInterface::class)
+                    ->assignProductToCategories($sku, [$category->getId()]);
+            }
+            continue;
+        } catch (NoSuchEntityException $e) {
+            // Create missing fixtures only so edits made in the preview survive reruns.
+        }
+        $product = $services->get(ProductFactory::class)->create();
+        $product->setAttributeSetId($product->getDefaultAttributeSetId())->setTypeId('simple')->setSku($sku)
+            ->setName($title)->setUrlKey(strtolower($sku))->setDescription($copy)->setShortDescription($copy)
+            ->setVisibility(4)->setStatus(1)->setPrice($price)->setWeight(1)->setWebsiteIds([$store->getWebsiteId()])
+            ->setCategoryIds([$category->getId()])->setStockData(['qty' => 12, 'is_in_stock' => 1]);
+        $products->save($product);
+        $services->get(\Magento\Catalog\Api\CategoryLinkManagementInterface::class)
+            ->assignProductToCategories($sku, [$category->getId()]);
+    }
+}
