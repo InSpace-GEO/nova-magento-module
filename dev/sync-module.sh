@@ -10,7 +10,7 @@ if [ -f "$target/Controller/Adminhtml/Mapping/Draft.php" ]; then
     unlink "$target/Controller/Adminhtml/Mapping/Draft.php"
 fi
 cp -R /extension/Block /extension/Console /extension/Controller /extension/etc /extension/view "$target/"
-cp /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/Connection.php /extension/ContentFields.php /extension/composer.json "$target/"
+cp /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/Connection.php /extension/DeliveryPage.php /extension/ContentFields.php /extension/composer.json "$target/"
 
 # Give browsers fresh Magento asset URLs when the local editor changes.
 version_file=/app/pub/static/deployed_version.txt
