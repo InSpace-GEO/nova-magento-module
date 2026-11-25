@@ -14,7 +14,7 @@ class Rule extends Action implements HttpPostActionInterface
 {
     public const ADMIN_RESOURCE = 'Magento_Cms::save';
 
-    public function __construct(Context $context, private PageRepositoryInterface $pages, private DirectoryList $directories, private JsonFactory $json)
+    public function __construct(Context $context, private PageRepositoryInterface $pages, private DirectoryList $directories, private JsonFactory $json, private \Magento\Framework\App\DeploymentConfig $config)
     {
         parent::__construct($context);
     }
@@ -34,9 +34,18 @@ class Rule extends Action implements HttpPostActionInterface
         $stores = array_map('intval', (array)$page->getStoreId());
         sort($stores);
         try {
+            if (($input['operation'] ?? '') === 'sync') {
+                if (!$this->_authorization->isAllowed('Magento_Config::config')) { return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']); }
+                $scope = [$stores, (int)$page->getId()];
+                $root = $this->directories->getPath(DirectoryList::VAR_DIR);
+                $projection = LayoutRules::handle($root.'/nova-layouts', $scope, $field,
+                    ['operation'=>'project','name'=>$page->getTitle(),'contentType'=>$input['contentType'] ?? null], $available);
+                if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
+                return $response->setData(\InSpace\Nova\Connection::syncLayout($root.'/nova-private', (string)$this->config->get('crypt/key'), $scope, $projection));
+            }
             return $response->setData(LayoutRules::handle($this->directories->getPath(DirectoryList::VAR_DIR) . '/nova-layouts',
                 [$stores, (int)$page->getId()], $field, $input, $available) + ['contentFields'=>$contentFields]);
-        } catch (\InvalidArgumentException $error) {
+        } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error' => $error->getMessage()]);
         }
     }
