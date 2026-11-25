@@ -95,3 +95,9 @@
   .nova-mapping-index .page-content { padding-inline:clamp(8px,2vw,24px); }
   .nova-mapping-index .nova-workspace { grid-template-columns:minmax(0,1fr); }
 }
+
+.nova-editor [data-field-search] { width:100%; min-width:0; }
+.nova-editor [data-field-results] { display:grid; gap:4px; max-height:18rem; overflow:auto; }
+.nova-editor [data-field-results] button { display:grid; gap:2px; padding:8px 10px; text-align:left; overflow-wrap:anywhere; background:white; color:var(--nova-ink); border:1px solid var(--nova-line); border-radius:6px; cursor:pointer; font:inherit; }
+.nova-editor [data-field-results] button[aria-pressed="true"] { border-color:var(--nova-accent); background:#f3e9fa; }
+.nova-editor [data-field-results] button span { color:var(--nova-muted); font-size:.9em; }
