@@ -34,6 +34,8 @@ foreach ([
         '<article><h2>De juiste maat kiezen</h2><p>Bekijk hoe je rekening houdt met een schuine wand.</p><a class="action primary" href="demo-wandmeting"><span>Bekijk de <strong>meetinstructies</strong></span></a></article>'],
     ['demo-montageadvies', 'Montageadvies voor wandbeelden', '1column', 'Bereid de wand en de juiste uitsnede voor.',
         '<article><h2>Voor het aanbrengen</h2><p>Controleer de ondergrond en meet de wand nogmaals op.</p><a href="demo-wandmeting">Bekijk de meetinstructies</a></article>'],
+    ['demo-beeldkwaliteit', 'Beeldkwaliteit beoordelen', '1column', 'Controleer het beeld op de drukproef.',
+        '<figure><img data-lazy-src="{{view url=\'images/logo.svg\'}}" width="180" alt="Beeld op de drukproef"><figcaption>Bekijk het beeld op ware grootte.</figcaption></figure>'],
     ['demo-drukproef', 'Een drukproef beoordelen', '1column', 'Controleer het logo op de digitale drukproef.',
         '<figure><img src="{{view url=\'images/logo.svg\'}}" width="180" alt="Logo op de drukproef"><figcaption>Controleer de vorm en de vrije ruimte rond het logo.</figcaption></figure>'],
     ['demo-boswand', 'Een boswand kiezen', '1column', 'Een meet- en kleuradvies voor een bosmotief op maat.',

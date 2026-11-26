@@ -85,6 +85,8 @@ try {
     $directive = '<a href="{{store url=\'products\'}}">Products</a>';
     $images = '<img data-alt="keep" src="{{media url=\'wysiwyg/first.jpg\'}}" ALT=\'Old &amp; image\'><img src="/second.jpg"/><img src="/third.jpg" alt="Decorative"><picture><source srcset="/wide.jpg"><img src="/small.jpg"></picture>';
     $button = '<a class="action primary" href="/measure"><span>View <strong>instructions</strong></span></a>';
+    $images .= '<img src="/placeholder.svg" data-src="/print.jpg" alt="Print"><img data-lazy-src="/detail.jpg" src="/placeholder.svg" alt="Detail">';
+    $images .= '<img data-src="/a" data-lazy-src="/b" src="/placeholder.svg"><img data-src="/c" data-srcset="/c 2x">';
     $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images.$button
         .'<a href="mailto:team@example.test?subject=Print%20advies&amp;body=Hallo">Mail the team</a>'
         .'<table><caption>Finishes</caption><tr><th scope="row">Surface</th><td colspan="2">Old care advice</td></tr></table>'
@@ -102,7 +104,7 @@ try {
         throw new RuntimeException('Formatted button URL or omission lost its markup.');
     }
     $alts = array_keys(array_filter($inventory,fn ($item) => $item['tag'] === 'img' && !isset($item['alt'])));
-    if (count($alts) !== 4 || $inventory[$alts[0]]['text'] !== 'Old & image') { throw new RuntimeException('Missing native alt text inventory.'); }
+    if (count($alts) !== 8 || $inventory[$alts[0]]['text'] !== 'Old & image') { throw new RuntimeException('Missing native alt text inventory.'); }
     if (ContentFields::replace($markup,[$url=>null]) !== str_replace(" HREF='/old'",'',$markup)
         || ContentFields::replace($markup,[$label=>null]) !== str_replace('>Label<','><',$markup)) {
         throw new RuntimeException('Link omission changed surrounding markup.');
@@ -120,7 +122,9 @@ try {
         throw new RuntimeException('Omitting an email changed its label or adjacent markup.');
     }
     $sources = array_keys(array_filter($inventory,fn ($item) => $item['tag'] === 'img' && isset($item['alt'])));
-    if (count($sources) !== 3) { throw new RuntimeException('Expected three plain image URLs.'); }
+    if (count($sources) !== 5) { throw new RuntimeException('Expected three plain image URLs and two lazy sources.'); }
+    $linkPlan['values'][$sources[3]] = '/print-large.jpg';
+    $linkPlan['omit_on_create'][] = $sources[4];
     $linkPlan['values'][$sources[0]] = '/new.jpg?w=2&h=3';
     $linkPlan['omit_on_create'][] = $sources[2];
     $linkPlan['values'][$email] = 'print+advies@example.test';
@@ -149,6 +153,7 @@ try {
     $expectedLinks = str_replace(['Old &amp; image','<img src="/second.jpg"','alt="Decorative"'],
         ['First &amp; second','<img alt="New &quot;description&quot;" src="/second.jpg"','alt=""'],$expectedLinks);
     $expectedLinks = str_replace(['"{{media url=\'wysiwyg/first.jpg\'}}"',' src="/third.jpg"'],['"/new.jpg?w=2&amp;h=3"',''],$expectedLinks);
+    $expectedLinks = str_replace(['data-src="/print.jpg"',' data-lazy-src="/detail.jpg"'],['data-src="/print-large.jpg"',''],$expectedLinks);
     $expectedLinks = str_replace('href="/measure"','href="/guide?size=1&amp;shape=2"',$expectedLinks);
     $expectedLinks = str_replace('mailto:team@example.test','mailto:print%2Badvies@example.test',$expectedLinks);
     $expectedLinks = str_replace('>Print sample<','>Print &amp; colour<',$expectedLinks);
@@ -190,6 +195,7 @@ try {
     $next = ['id'=>'00000000-0000-4000-8000-000000000005','content_item_version_id'=>'102','version_number'=>2,
         'source_sha256'=>str_repeat('b',64)]+$linkDelivery;
     $nextPlan = ['values'=>[$url=>'/new-location',$label=>'Updated label',$alts[1]=>'Updated description',$buttonUrl=>'/new-guide']]+$linkPlan;
+    $nextPlan['values'][$sources[3]] = '/print-final.jpg';
     $nextPlan['values'][$sources[0]] = '/updated.jpg';
     $nextPlan['values'][$inline] = 'depth';
     $nextPlan['values'][$email] = 'updates@example.test';
@@ -202,6 +208,7 @@ try {
     $updated = str_replace(['https://example.org/search?a=1&amp;b=2','Find &amp; compare','New &quot;description&quot;'],
         ['/new-location','Updated label','Updated description'],$expectedLinks).'<aside>Keep this</aside>';
     $updated = str_replace(['/guide?size=1&amp;shape=2','<strong>instructions</strong>'],['/new-guide','<em>editorial advice</em>'],$updated);
+    $updated = str_replace('/print-large.jpg','/print-final.jpg',$updated);
     $updated = str_replace('/new.jpg?w=2&amp;h=3','/updated.jpg',$updated);
     $updated = str_replace('> height &amp; width <','> depth <',$updated);
     $updated = str_replace('mailto:print%2Badvies@example.test','mailto:updates@example.test',$updated);

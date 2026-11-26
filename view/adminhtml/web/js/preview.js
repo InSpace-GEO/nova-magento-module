@@ -759,7 +759,7 @@ function setup(form) {
       }
       const candidates = index.get(item.tag).get(item.alt ?? item.text) || [];
       if (item.tag === 'img') {
-        const exact = candidates.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src);
+        const exact = candidates.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src || node.getAttribute('data-lazy-src') === item.src);
         return exact.length ? exact : (item.alt ?? item.text) ? candidates : [];
       }
       const links = item.tag === 'a' ? candidates.filter(node => Boolean(node.childElementCount) === Boolean(item.formatted)) : candidates;
@@ -794,7 +794,7 @@ function setup(form) {
       for (const [handle,nodes] of inventory) {
         if (nodes.length !== 1) continue;
         const element = nodes[0];
-        const owner = handle.replace(/^link_(?:text|url|email)_/,'link_').replace(/^image_(?:alt|url)_/,'image_');
+        const owner = handle.replace(/^link_(?:text|url|email)_/,'link_').replace(/^image_(?:alt|url(?:_lazy)?)_/,'image_');
         if (!owners.has(element)) owners.set(element,owner);
         else if (owners.get(element) !== owner) owners.set(element,null);
       }
@@ -857,7 +857,7 @@ function setup(form) {
         }
         if (handles.length === 2) {
           const image = handles.find(handle => handle.startsWith('image_url_'));
-          const alt = image && image.replace('image_url_', 'image_alt_');
+          const alt = image && image.replace(/^image_url_(?:lazy_)?/, 'image_alt_');
           if (image && handles.includes(alt)) handles = [field.value === image ? alt : image];
         }
         if (handles.length === 2) {

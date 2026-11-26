@@ -45,7 +45,7 @@ final class ContentFields
 
     public static function valueType(string $handle): string
     {
-        if (preg_match('/^image_url_[0-9a-f]{64}$/D',$handle)) { return 'url'; }
+        if (preg_match('/^image_url_(?:lazy_)?[0-9a-f]{64}$/D',$handle)) { return 'url'; }
         if (preg_match('/^link_(email|url)_[0-9a-f]{64}$/D',$handle,$match)) { return $match[1]; }
         return 'text';
     }
@@ -131,18 +131,20 @@ final class ContentFields
             [$attrs,$base] = $tags[(int)$node->getAttribute($marker)];
             $offset = 0;
             $range = $source = $sourceAttribute = null;
+            $lazy = $node->hasAttribute('data-src') || $node->hasAttribute('data-lazy-src');
+            $sourceName = $lazy ? ($node->hasAttribute('data-src') ? 'data-src' : 'data-lazy-src') : 'src';
             $sourceCount = 0;
             while (preg_match($attribute,$attrs,$part,PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL,$offset)) {
                 $offset += strlen($part[0][0]);
                 $name = strtolower($part[1][0]);
-                if ($name === 'src') { $sourceCount++; }
-                if (!in_array($name,['alt','src'],true)) { continue; }
+                if ($name === $sourceName) { $sourceCount++; }
+                if (!in_array($name,['alt',$sourceName],true)) { continue; }
                 if ($part[2][1] < 0 && $part[3][1] < 0) {
                     if ($name === 'alt') { continue 2; }
                     continue;
                 }
                 [$raw,$pos] = $part[2][1] >= 0 ? $part[2] : $part[3];
-                if ($name === 'src') {
+                if ($name === $sourceName) {
                     $source = [$base+$pos,strlen($raw)];
                     $sourceAttribute = [$base+$part[0][1],strlen($part[0][0])];
                 } elseif ($range === null) {
@@ -151,18 +153,18 @@ final class ContentFields
             }
             $alt = $node->getAttribute('alt');
             if (!in_array(trim(substr($attrs,$offset)),['','/'],true) || str_contains($alt,'{{')) { continue; }
-            $src = $node->getAttribute('src');
+            $src = $node->getAttribute($sourceName);
             $label = $alt !== '' ? $alt : ($src !== '' ? $src : 'Image');
             $key = 'image_alt_'.hash('sha256',$node->getNodePath());
             $fields[$key] = [['tag'=>'img','text'=>$alt,'src'=>$src,'label'=>'Image description · '.mb_strimwidth($label,0,64,'…')],
                 $range ?? [$base,0],$range === null];
-            // Responsive and lazy sources can override src. Keep their native asset selection intact.
+            // A responsive set or competing lazy attribute makes the displayed source ambiguous.
             $assetDirective = preg_match("~^\\{\\{(?:view|media)\\s+url=(['\"])[a-zA-Z0-9/_.-]+\\1\\}\\}$~D",$src);
             if ($sourceCount === 1 && $source && ($assetDirective || self::validLink($src)) && !$node->hasAttribute('srcset')
-                && !$node->hasAttribute('data-src') && !$node->hasAttribute('data-lazy-src')
+                && !($node->hasAttribute('data-src') && $node->hasAttribute('data-lazy-src'))
                 && !$node->hasAttribute('data-srcset') && !$node->hasAttribute('data-lazy-srcset')
                 && !$xpath->evaluate('boolean(ancestor::picture/source)',$node)) {
-                $key = 'image_url_'.hash('sha256',$node->getNodePath());
+                $key = ($lazy ? 'image_url_lazy_' : 'image_url_').hash('sha256',$node->getNodePath());
                 $fields[$key] = [['tag'=>'img','text'=>$src,'alt'=>$alt,'src'=>$src,'label'=>'Image URL · '.mb_strimwidth($label,0,64,'…')],
                     $source,false,$sourceAttribute];
             }
