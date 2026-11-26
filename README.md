@@ -32,7 +32,7 @@ Run `docker compose exec -T web php /extension/tests/layout-rules.php` to verify
 
 ## Local development site
 
-The local storefront includes three native catalog categories. Bosmotieven and Presentatiemateriaal show product grids in a two-column layout. Etalagegids uses a one-column layout, a CMS block and a separate SEO title. In Layout setup, choose Catalog categories to search a store view and preview the category alongside its native description and SEO fields. This destination currently supports preview only. The mapping editor writes CMS pages. Selecting the NOVA Category content type still creates a CMS page.
+The local storefront includes three native catalog categories. Bosmotieven and Presentatiemateriaal show product grids in a two-column layout. Etalagegids uses a one-column layout, a CMS block and a separate SEO title. In Layout setup, choose Catalog categories to search a store view and preview the category alongside its native description and SEO fields. Continue to content rules to map the category name, description, SEO title, and meta description. A matching storefront heading or description can be selected in the preview. Category layouts are saved locally per store view and category design. Native category synchronization and delivery are pending. The CMS pages destination still creates CMS pages for all NOVA content types, including Category.
 
 Docker Compose binds the site to loopback port 18753. The source tree is mounted read-only inside the web container. CMS files and content persist in Docker volumes. The admin is at http://127.0.0.1:18753/admin_nova.
 

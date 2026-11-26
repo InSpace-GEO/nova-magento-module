@@ -7,10 +7,27 @@ define([], function () {
     const fields = form.querySelector('[data-category-values]');
     const frame = form.querySelector('iframe');
     const link = form.querySelector('[data-category-link]');
+    const field = form.elements.field;
+    const shell = form.closest('[data-nova-wizard]');
+    let values = {};
+    let targets = new Map();
     let generation = 0;
+
+    function highlight() {
+      for (const [handle,node] of targets) {
+        node.toggleAttribute('data-nova-category-selected',shell.dataset.step === '3' && handle === field.value);
+      }
+    }
+    field.addEventListener('change',highlight);
+    form.addEventListener('nova-rules-open',highlight);
+    form.addEventListener('nova-design-open',highlight);
 
     async function request(detail) {
       const current = ++generation;
+      const next = form.querySelector('[data-next]');
+      next.disabled = true;
+      values = {};
+      targets.clear();
       fields.replaceChildren();
       frame.hidden = link.hidden = true;
       frame.removeAttribute('src');
@@ -44,6 +61,8 @@ define([], function () {
           value.textContent = result.values[key] || 'Empty';
           fields.append(term,value);
         }
+        values = result.values;
+        next.disabled = false;
         status.textContent = result.landing_block_id ? 'This category also displays a shared CMS block.' : '';
         const option = store.selectedOptions[0];
         if (!result.request_path) { status.textContent += ' No storefront URL is available.'; return; }
@@ -63,6 +82,33 @@ define([], function () {
       const doc = frame.contentDocument;
       if (!doc) return;
       preparePreviewContent(doc);
+      const normalize = text => text.replace(/\s+/g,' ').trim();
+      targets = new Map();
+      const main = doc.querySelector('main, [role="main"]');
+      if (main) {
+        const markup = doc.createElement('template');
+        markup.innerHTML = values.description || '';
+        const description = markup.content.textContent;
+        for (const [handle,selector,expected] of [
+          ['name','h1 .base, h1:not(:has(.base))',values.name],
+          ['description','.category-description',description]
+        ]) {
+          if (!expected || !normalize(expected)) continue;
+          const matches = [...main.querySelectorAll(selector)].filter(node=>normalize(node.textContent) === normalize(expected));
+          if (matches.length !== 1) continue;
+          const node = matches[0];
+          targets.set(handle,node);
+          node.addEventListener('click',event=>{
+            if (shell.dataset.step !== '3' || event.target.closest('a,button,input')) return;
+            field.value = handle;
+            field.dispatchEvent(new Event('change'));
+          });
+        }
+        const style = doc.createElement('style');
+        style.textContent = '[data-nova-category-selected]{outline:3px solid #8511d9;outline-offset:2px}';
+        doc.head.append(style);
+        highlight();
+      }
       doc.addEventListener('click',event=>{ if (event.target.closest('a,area')) event.preventDefault(); },true);
       doc.addEventListener('auxclick',event=>event.preventDefault(),true);
       doc.addEventListener('submit',event=>event.preventDefault(),true);

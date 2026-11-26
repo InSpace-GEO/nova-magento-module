@@ -202,7 +202,7 @@ function setupWizard(shell) {
     });
     editors.forEach(editor => { editor.hidden = editor !== active || step === 1; });
     if (step > 1) {
-      if (step === 3) active.querySelector('form').dispatchEvent(new Event('nova-rules-open'));
+      active.querySelector('form').dispatchEvent(new Event(step === 3 ? 'nova-rules-open' : 'nova-design-open'));
       active.querySelector('.nova-head h2').textContent = step === 2 ? 'Choose a design' : 'Content rules';
     }
   }
@@ -216,7 +216,7 @@ function setupWizard(shell) {
     const title = document.createElement('strong');
     title.textContent = name;
     const description = document.createElement('span');
-    description.textContent = form?.hasAttribute('data-category-examples') ? 'Preview a catalog category →' : form ? 'Static template · Choose an example →' : editor.querySelector('.nova-controls')?.textContent;
+    description.textContent = form?.hasAttribute('data-category-examples') ? 'Static template · Choose a category →' : form ? 'Static template · Choose an example →' : editor.querySelector('.nova-controls')?.textContent;
     choice.append(title, description);
     choice.disabled = !form;
     choice.addEventListener('click', () => {
@@ -228,7 +228,9 @@ function setupWizard(shell) {
     choices.append(choice);
     if (!form) continue;
     if (form.hasAttribute('data-category-examples')) {
+      setupRules(form);
       setupCategoryExamples(form,choice,preparePreviewContent);
+      form.querySelector('[data-next]').onclick = () => { render(3); form.elements.field.focus(); };
       continue;
     }
     setupExampleSearch(form);
@@ -252,7 +254,7 @@ function setupWizard(shell) {
 
 function setupRules(form) {
   const shell = form.closest('[data-nova-wizard]');
-  const entry = form.querySelector('select');
+  const entry = form.elements.category_id || form.elements.page_id;
   const field = form.elements.field;
   const type = shell.querySelector('[data-type]');
   const purpose = form.elements.purpose;
@@ -266,7 +268,7 @@ function setupRules(form) {
   const seo = form.querySelector('[data-seo-fields]');
   const edits = new Map();
   let owner = '';
-  const scope = () => JSON.stringify([owner,type.value,entry.value]);
+  const scope = () => JSON.stringify([owner,type.value,form.elements.store_id?.value,entry.value]);
   let model;
   let active;
   let ticket = 0;

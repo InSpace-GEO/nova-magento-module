@@ -113,3 +113,8 @@
 
 .nova-editor [data-category-examples] iframe { width:100%; height:32rem; border:1px solid var(--nova-line); border-radius:6px; }
 .nova-editor [data-category-values] dd { margin:0 0 1em; overflow-wrap:anywhere; }
+
+.nova-publishing-app[data-step="3"] .nova-category-picker,
+.nova-publishing-app[data-step="2"] .nova-category-field,
+.nova-editor [data-category-examples] [data-sync-layout],
+.nova-editor [data-category-examples] [data-sync-path] { display:none; }
