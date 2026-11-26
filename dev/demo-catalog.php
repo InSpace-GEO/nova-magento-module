@@ -24,6 +24,8 @@ $categories = $services->get(CategoryRepositoryInterface::class);
 $products = $services->get(ProductRepositoryInterface::class);
 $root = $categories->get($store->getRootCategoryId(), 0);
 foreach ([
+    ['demo-behangbegrippen', 'Begrippen bij het behangen', '1column', 'Een woordenlijst voor het ophangen van fotobehang.',
+        '<dl><dt>Patroonrapport</dt><dd>De afstand waarop een patroon zich herhaalt.</dd><dt>Snijmarge</dt><dd>Extra ruimte om de baan op maat te snijden.</dd></dl>'],
     ['demo-montagevraag', 'Een montagevraag stellen', '1column', 'Stuur een vraag naar de montageadviseur.',
         '<p>Leg je vraag voor aan de werkplaats.</p><a href="mailto:montage@example.test?subject=Montageadvies">Mail de montageadviseur</a>'],
     ['demo-materiaalkeuze', 'Wandmaterialen vergelijken', '1column', 'Vergelijk de afwerking en het onderhoud per materiaal.',

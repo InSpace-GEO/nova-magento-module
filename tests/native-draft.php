@@ -94,6 +94,7 @@ try {
     $images .= '<img data-src="/a" data-lazy-src="/b" src="/placeholder.svg"><img data-src="/c" data-srcset="/c 2x">';
     $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images.$button
         .'<a href="mailto:team@example.test?subject=Print%20advies&amp;body=Hallo">Mail the team</a>'
+        .'<dl><dt>Pattern repeat</dt><dd class="definition">Repeat distance</dd></dl>'
         .'<table><caption>Finishes</caption><tr><th scope="row">Surface</th><td colspan="2">Old care advice</td></tr></table>'
         .'<figure data-content-type="image"><figcaption data-element="caption">Print sample</figcaption></figure>'
         .'<p>Check<em class="accent"> width </em>before <strong>installation</strong>.</p>';
@@ -140,6 +141,13 @@ try {
         throw new RuntimeException('Image caption discovery or omission changed the figure.');
     }
     $linkPlan['values'][$caption] = 'Print & colour';
+    $term = array_key_first(array_filter($inventory,fn ($field) => $field['tag'] === 'dt'));
+    $definition = array_key_first(array_filter($inventory,fn ($field) => $field['tag'] === 'dd'));
+    if (!$term || !$definition || ContentFields::templateLabels($inventory)[$definition] !== 'Definition description 1') {
+        throw new RuntimeException('Missing definition list destinations.');
+    }
+    $linkPlan['values'][$term] = 'Repeat & trim';
+    $linkPlan['omit_on_create'][] = $definition;
     $tableFields = array_column($inventory,'tag');
     foreach (['caption','th','td'] as $tag) {
         if (!in_array($tag,$tableFields,true)) { throw new RuntimeException('Missing table field: '.$tag); }
@@ -161,6 +169,7 @@ try {
     $expectedLinks = str_replace(['data-src="/print.jpg"',' data-lazy-src="/detail.jpg"'],['data-src="/print-large.jpg"',''],$expectedLinks);
     $expectedLinks = str_replace('href="/measure"','href="/guide?size=1&amp;shape=2"',$expectedLinks);
     $expectedLinks = str_replace('mailto:team@example.test','mailto:print%2Badvies@example.test',$expectedLinks);
+    $expectedLinks = str_replace(['>Pattern repeat<','>Repeat distance<'],['>Repeat &amp; trim<','><'],$expectedLinks);
     $expectedLinks = str_replace('>Print sample<','>Print &amp; colour<',$expectedLinks);
     $expectedLinks = str_replace(['>Surface<','>Old care advice<'],['>Finish &amp; texture<','><'],$expectedLinks);
     $expectedLinks = str_replace(['> width <','<strong>installation</strong>'],['> height &amp; width <',''],$expectedLinks);

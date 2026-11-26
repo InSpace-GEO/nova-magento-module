@@ -7,7 +7,7 @@ use RuntimeException;
 
 final class ContentFields
 {
-    private const TEXT_BLOCKS = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::figcaption or self::summary or self::caption or self::th or self::td';
+    private const TEXT_BLOCKS = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::figcaption or self::summary or self::caption or self::th or self::td or self::dt or self::dd';
 
     public static function maxLength(string $handle): ?int
     {
@@ -236,7 +236,7 @@ final class ContentFields
             }
             $kind = match ($field['tag']) {
                 'img'=>self::valueType($handle) === 'url' ? 'Image URL' : 'Image description', 'p'=>'Paragraph', 'li'=>'List item', 'figcaption'=>'Image caption', 'summary'=>'Summary',
-                'caption'=>'Table caption', 'th'=>'Table header', 'td'=>'Table cell',
+                'dt'=>'Definition term','dd'=>'Definition description','caption'=>'Table caption', 'th'=>'Table header', 'td'=>'Table cell',
                 default=>strtoupper($field['tag']).(str_starts_with($handle,'heading_') ? ' heading' : ' text'),
             };
             if (!empty($field['run'])) { $kind .= ' fragment'; }
@@ -284,7 +284,7 @@ final class ContentFields
         if (strlen($html) > 1048576) { throw new RuntimeException('Page exceeds the supported mapping size.'); }
         $attribute = 'data-nova-'.bin2hex(random_bytes(12));
         $ranges = [];
-        $pattern = '~<(h[1-6]|p|li|figcaption|summary|caption|th|td|strong|em|b|i|span|u|mark|sup|sub)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</\1\s*>~i';
+        $pattern = '~<(h[1-6]|p|li|figcaption|summary|caption|th|td|dt|dd|strong|em|b|i|span|u|mark|sup|sub)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</\1\s*>~i';
         $marked = preg_replace_callback($pattern, static function ($m) use (&$ranges,$attribute) {
             $index = count($ranges);
             [$start,$offset] = $m[0];
@@ -341,8 +341,8 @@ final class ContentFields
                 $innerLength -= strlen($separator);
             }
             // A neighboring mapped text run still needs its native DOM boundary on later deliveries.
-            // Keep structural cells when omitting their contents, including spanning cells.
-            $retainBoundary = in_array($node->nodeName,['th','td'],true);
+            // Preserve table cells and term/description groups when omitting their text.
+            $retainBoundary = in_array($node->nodeName,['th','td','dt','dd'],true);
             if ($value === null) {
                 foreach ([$node->previousSibling,$node->nextSibling] as $sibling) {
                     if ($sibling instanceof \DOMText && isset($changes['text_'.hash('sha256',$sibling->getNodePath())])) {

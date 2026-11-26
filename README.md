@@ -18,6 +18,8 @@ With saved credentials, run the delivery inspector with `--plan` to resolve each
 
 ## Guided layout editor
 
+Definition lists expose each term and description as a separate destination. Omitting one clears its text and keeps the term and description paired. Try **Begrippen bij het behangen** in the local storefront.
+
 Select a storefront image or its **Image description** field to map NOVA alt text. The module writes the description on that CMS page and preserves the image source. Choosing **Leave image description empty on new pages** writes an empty alt attribute for decorative images. Try the **Een drukproef beoordelen** example in the local demo catalog.
 
 Sync captures the example CMS pageÃ¢â‚¬â„¢s content, metadata and page design settings in the site's private revision storage. Editing or deleting the example later leaves that revision usable. Sync again to capture edits for future deliveries. Revisions created before this feature continue to use their live example.
