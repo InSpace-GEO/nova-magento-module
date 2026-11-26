@@ -563,12 +563,25 @@ function setup(form) {
   let contentFields = {};
   let inventoryReady = false;
   let pendingTarget = null;
+  function linkDestination(handle) {
+    return handle.startsWith('link_text_') ? contentFields[handle.replace('link_text_', 'link_url_')]?.href : contentFields[handle]?.href;
+  }
   function updateFieldList(inventory = {}) {
     const selected = field.value;
     for (const option of [...field.options]) if (option.dataset.contentNode) option.remove();
     contentFields = inventory || {};
+    const totals = new Map();
+    const positions = new Map();
+    for (const item of Object.values(contentFields)) totals.set(item.label,(totals.get(item.label) || 0)+1);
     for (const [handle, item] of Object.entries(contentFields)) {
-      const option = new Option(item.label, handle);
+      let label = item.label;
+      if (totals.get(label) > 1) {
+        const position = (positions.get(label) || 0)+1;
+        positions.set(label,position);
+        const href = linkDestination(handle);
+        label += ' (' + position + '/' + totals.get(item.label) + ')' + (href ? ' · ' + href : '');
+      }
+      const option = new Option(label, handle);
       option.dataset.contentNode = 'true';
       field.add(option);
     }
@@ -651,10 +664,26 @@ function setup(form) {
         return exact.length ? exact : item.text ? candidates : [];
       }
       const links = item.tag === 'a' ? candidates.filter(node => Boolean(node.childElementCount) === Boolean(item.formatted)) : candidates;
-      return item.href ? links.filter(node => node.getAttribute('href') === item.href) : links;
+      const href = linkDestination(handle);
+      return href ? links.filter(node => node.getAttribute('href') === href) : links;
     }
-    const index = new Map();
-    const inventory = new Map([...field.options].map(option => [option.value,matchingNodes(option.value,index)]));
+    function previewInventory() {
+      const index = new Map();
+      const inventory = new Map([...field.options].map(option => [option.value,matchingNodes(option.value,index)]));
+      const owners = new Map();
+      for (const [handle,nodes] of inventory) {
+        if (nodes.length !== 1) continue;
+        const element = nodes[0];
+        const owner = handle.replace(/^link_(?:text|url)_/,'link_');
+        if (!owners.has(element)) owners.set(element,owner);
+        else if (owners.get(element) !== owner) owners.set(element,null);
+      }
+      for (const [handle,nodes] of inventory) {
+        if (nodes.length === 1 && owners.get(nodes[0]) === null) inventory.set(handle,[]);
+      }
+      return inventory;
+    }
+    const inventory = previewInventory();
     const matches = inventory.get(field.value);
     const marked = new Map();
     for (const [handle,nodes] of inventory) {
@@ -691,11 +720,8 @@ function setup(form) {
           status.textContent = 'Loading fields for this CMS page…';
           return;
         }
-        const clickIndex = new Map();
-        const handles = ['content_heading', ...Object.keys(contentFields)].filter(handle => {
-          const nodes = matchingNodes(handle,clickIndex);
-          return nodes.length === 1 && nodes[0].contains(event.target);
-        });
+        const handles = [...previewInventory()].filter(([,nodes]) =>
+          nodes.length === 1 && nodes[0].contains(event.target)).map(([handle]) => handle);
         if (handles.length === 2
             && handles[0].startsWith('link_text_') && handles[1] === handles[0].replace('link_text_', 'link_url_')) {
           handles.splice(field.value === handles[1] ? 0 : 1, 1);

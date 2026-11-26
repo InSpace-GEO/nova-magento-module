@@ -90,6 +90,14 @@ try {
         throw new RuntimeException('Link draft or source markup mismatch.');
     }
     echo "Link label and URL draft writes, omissions and directive preservation passed\n";
+    $cards = '<section><a href="/measure">Read more</a></section><section><a href="/install">Read more</a></section>';
+    $cardFields = ContentFields::discover($cards);
+    $installUrl = array_search('/install',array_map(fn ($field) => $field['href'] ?? null,$cardFields),true);
+    $installText = str_replace('link_url_','link_text_',$installUrl);
+    if (ContentFields::replace($cards,[$installText=>'Installation',$installUrl=>'/guide']) !==
+        '<section><a href="/measure">Read more</a></section><section><a href="/guide">Installation</a></section>') {
+        throw new RuntimeException('Changed a sibling link with the same visible label.');
+    }
     $positional = '<p>Remove</p><p>Keep</p><p>Map</p>';
     $paths = array_keys(ContentFields::discover($positional));
     $projected = ContentFields::createdTargets($positional,[$paths[0]=>null,$paths[2]=>'First version']);
