@@ -229,7 +229,7 @@ function setupWizard(shell) {
     if (!form) continue;
     if (form.hasAttribute('data-category-examples')) {
       setupRules(form);
-      setupCategoryExamples(form,choice,preparePreviewContent,contentMatches);
+      setupCategoryExamples(form,choice,preparePreviewContent,contentMatches,setupViewport,markPreview);
       form.querySelector('[data-next]').onclick = () => { render(3); form.elements.field.focus(); };
       continue;
     }
@@ -731,6 +731,62 @@ function preparePreviewContent(doc) {
       const href = linkDestination(handle,contentFields);
       return href ? links.filter(node => node.getAttribute('href') === href) : links;
   }
+function setupViewport(form,frame,onChange) {
+  const viewport = frame.parentElement;
+  const sizes = [...form.querySelectorAll('[data-preview-size]')];
+  let mobile = false;
+  function resizePreview() {
+    const width = mobile ? 390 : 1440;
+    const height = mobile ? 760 : 900;
+    const available = viewport.clientWidth;
+    const scale = Math.min(1, available / width);
+    frame.style.width = width + 'px';
+    frame.style.height = height + 'px';
+    frame.style.left = (available - width * scale) / 2 + 'px';
+    frame.style.transform = 'scale(' + scale + ')';
+    viewport.style.height = (frame.hidden ? 0 : Math.ceil(height * scale)) + 'px';
+  }
+  for (const button of sizes) button.addEventListener('click', () => {
+    mobile = button.dataset.previewSize === 'mobile';
+    sizes.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    resizePreview();
+    onChange();
+  });
+  new ResizeObserver(resizePreview).observe(viewport);
+
+  return resizePreview;
+}
+
+function markPreview(form,region,inventory,previewStates,matches) {
+    const marked = new Map();
+    for (const [handle,nodes] of inventory) {
+      const state = previewStates[handle];
+      if (!state) continue;
+      for (const node of nodes) {
+        const previous = marked.get(node);
+        if (!previous || previous === 'unmapped') marked.set(node,state);
+        else if (state !== 'unmapped' && state !== previous) marked.set(node,'mixed');
+      }
+    }
+    if (region && !region.ownerDocument.querySelector('style[data-nova-preview-styles]')) {
+      const style = region.ownerDocument.createElement('style');
+      style.dataset.novaPreviewStyles = '';
+      style.textContent = `
+        [data-nova-preview-mark] { cursor:crosshair!important; outline-offset:2px!important }
+        [data-nova-preview-mark="unmapped"] { outline:1px dashed #8511d9!important }
+        [data-nova-preview-mark="mapped"] { outline:2px solid #2e9e50!important }
+        [data-nova-preview-mark="omit"] { outline:2px dashed #b42318!important; opacity:.5!important }
+        [data-nova-preview-mark="mixed"] { outline:3px double #875d00!important }
+        [data-nova-preview-mark]:hover:not([data-nova-preview-mark="selected"]) { outline:2px dashed #8511d9!important; outline-offset:3px!important }
+        [data-nova-preview-mark="selected"] { outline:3px solid #8511d9!important; outline-offset:4px!important }`;
+      region.ownerDocument.head.append(style);
+    }
+    for (const node of matches || []) marked.set(node,'selected');
+    form.querySelector('[data-preview-mixed]').hidden = ![...marked.values()].includes('mixed');
+    for (const [node,state] of marked) node.dataset.novaPreviewMark = state;
+    return () => { for (const node of marked.keys()) delete node.dataset.novaPreviewMark; };
+}
+
 function setup(form) {
   const entry = form.querySelector('[name="entryId"], [name="entry"], [name="page_id"]');
   const field = form.elements.field;
@@ -773,28 +829,7 @@ function setup(form) {
   updateFieldList();
   setupRules(form);
   const frame = form.querySelector('iframe');
-  const viewport = frame.parentElement;
-  const sizes = [...form.querySelectorAll('[data-preview-size]')];
-  let mobile = false;
-  function resizePreview() {
-    const width = mobile ? 390 : 1440;
-    const height = mobile ? 760 : 900;
-    const available = viewport.clientWidth;
-    const scale = Math.min(1, available / width);
-    frame.style.width = width + 'px';
-    frame.style.height = height + 'px';
-    frame.style.left = (available - width * scale) / 2 + 'px';
-    frame.style.transform = 'scale(' + scale + ')';
-    viewport.style.height = (frame.hidden ? 0 : Math.ceil(height * scale)) + 'px';
-  }
-  for (const button of sizes) button.addEventListener('click', () => {
-    mobile = button.dataset.previewSize === 'mobile';
-    sizes.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-    resizePreview();
-    selectTarget();
-  });
-  new ResizeObserver(resizePreview).observe(viewport);
-
+  const resizePreview = setupViewport(form,frame,selectTarget);
   const status = form.querySelector('.nova-status');
   let restore = () => {};
   let previewStates = {};
@@ -859,33 +894,7 @@ function setup(form) {
     }
     const inventory = previewInventory();
     const matches = inventory.get(field.value);
-    const marked = new Map();
-    for (const [handle,nodes] of inventory) {
-      const state = previewStates[handle];
-      if (!state) continue;
-      for (const node of nodes) {
-        const previous = marked.get(node);
-        if (!previous || previous === 'unmapped') marked.set(node,state);
-        else if (state !== 'unmapped' && state !== previous) marked.set(node,'mixed');
-      }
-    }
-    if (region && !region.ownerDocument.querySelector('style[data-nova-preview-styles]')) {
-      const style = region.ownerDocument.createElement('style');
-      style.dataset.novaPreviewStyles = '';
-      style.textContent = `
-        [data-nova-preview-mark] { cursor:crosshair!important; outline-offset:2px!important }
-        [data-nova-preview-mark="unmapped"] { outline:1px dashed #8511d9!important }
-        [data-nova-preview-mark="mapped"] { outline:2px solid #2e9e50!important }
-        [data-nova-preview-mark="omit"] { outline:2px dashed #b42318!important; opacity:.5!important }
-        [data-nova-preview-mark="mixed"] { outline:3px double #875d00!important }
-        [data-nova-preview-mark]:hover:not([data-nova-preview-mark="selected"]) { outline:2px dashed #8511d9!important; outline-offset:3px!important }
-        [data-nova-preview-mark="selected"] { outline:3px solid #8511d9!important; outline-offset:4px!important }`;
-      region.ownerDocument.head.append(style);
-    }
-    for (const node of matches || []) marked.set(node,'selected');
-    form.querySelector('[data-preview-mixed]').hidden = ![...marked.values()].includes('mixed');
-    for (const [node,state] of marked) node.dataset.novaPreviewMark = state;
-    restore = () => { for (const node of marked.keys()) delete node.dataset.novaPreviewMark; };
+    restore = markPreview(form,region,inventory,previewStates,matches);
     if (region && !region.dataset.novaBound) {
       region.dataset.novaBound = 'true';
       region.addEventListener('click', event => {

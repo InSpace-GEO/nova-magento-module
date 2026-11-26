@@ -1,0 +1,16 @@
+<div class="nova-preview">
+  <div class="nova-toolbar"><h3><?= $escaper->escapeHtml($block->getData('preview_title')) ?></h3>
+    <div class="nova-preview-sizes" role="group" aria-label="Preview viewport">
+      <button type="button" data-preview-size="desktop" aria-pressed="true">Desktop &middot; 1440 px</button>
+      <button type="button" data-preview-size="mobile" aria-pressed="false">Mobile &middot; 390 px</button>
+    </div>
+  </div>
+  <div class="nova-viewport"><iframe title="<?= $block->getData('category') ? 'Selected category preview' : 'Selected page preview' ?>" <?= $block->getData('category') ? 'hidden' : '' ?> sandbox="allow-same-origin"></iframe></div>
+  <?php if ($block->getData('category')): ?><a data-category-link target="_blank" rel="noopener noreferrer" hidden>Open category in storefront</a><?php endif ?>
+  <p class="nova-status" role="status"></p>
+  <div class="nova-preview-key" aria-label="Preview outlines">
+    <span class="nova-key-available">Available</span><span class="nova-key-mapped">Mapped</span>
+    <span class="nova-key-omit">Omitted</span><span class="nova-key-selected">Selected</span>
+    <span class="nova-key-mixed" data-preview-mixed hidden>Mapped and omitted fields</span>
+  </div>
+</div>

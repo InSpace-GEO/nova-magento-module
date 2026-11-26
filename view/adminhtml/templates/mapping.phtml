@@ -50,7 +50,7 @@
   <?= $block->getBlockHtml('formkey') ?>
   <div class="nova-controls">
     <label class="nova-example-picker">Example CMS page<select name="page_id" required>
-      <option value="">Choose a CMS pageâ€¦</option>
+      <option value="">Choose a CMS page&hellip;</option>
       <?php foreach ($block->getPages() as $page): ?>
         <option value="<?= (int) $page->getId() ?>" data-stores="<?= $escaper->escapeHtmlAttr(implode(',',array_map('intval',(array)$page->getStoreId()))) ?>" data-identifier="<?= $escaper->escapeHtmlAttr((string)$page->getIdentifier()) ?>" data-heading="<?= $escaper->escapeHtmlAttr((string)$page->getContentHeading()) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
       <?php endforeach ?>
@@ -73,21 +73,7 @@
     </select></label>
 <?= $block->getChildHtml('field_rules') ?>
   </div>
-  <div class="nova-preview">
-  <div class="nova-toolbar"><h3>Page preview</h3>
-    <div class="nova-preview-sizes" role="group" aria-label="Preview viewport">
-      <button type="button" data-preview-size="desktop" aria-pressed="true">Desktop Â· 1440 px</button>
-      <button type="button" data-preview-size="mobile" aria-pressed="false">Mobile Â· 390 px</button>
-    </div>
-  </div>
-  <div class="nova-viewport"><iframe title="Selected page preview" sandbox="allow-same-origin"></iframe></div>
-  <p class="nova-status" role="status"></p>
-  <div class="nova-preview-key" aria-label="Preview outlines">
-    <span class="nova-key-available">Available</span><span class="nova-key-mapped">Mapped</span>
-    <span class="nova-key-omit">Omitted</span><span class="nova-key-selected">Selected</span>
-    <span class="nova-key-mixed" data-preview-mixed hidden>Mapped and omitted fields</span>
-  </div>
-</div>
+  <?= $block->getChildHtml('page_preview') ?>
 </form>
 </section>
 <?php if ($block->canPreviewCategories()): ?>
@@ -114,11 +100,7 @@
       </select></label></div>
       <?= $block->getChildHtml('field_rules') ?>
     </div>
-    <div class="nova-preview">
-      <div class="nova-toolbar"><h3>Category preview</h3></div>
-      <iframe title="Selected category preview" sandbox="allow-same-origin" hidden></iframe>
-      <a data-category-link target="_blank" rel="noopener noreferrer" hidden>Open category in storefront</a>
-    </div>
+    <?= $block->getChildHtml('category_preview') ?>
   </form>
 </section>
 <?php endif ?>

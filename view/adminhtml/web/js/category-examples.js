@@ -1,6 +1,6 @@
 define([], function () {
   'use strict';
-  return function setupCategoryExamples(form, choice, preparePreviewContent, contentMatches) {
+  return function setupCategoryExamples(form, choice, preparePreviewContent, contentMatches, setupViewport, markPreview) {
     const store = form.elements.store_id;
     const category = form.elements.category_id;
     const status = form.querySelector('[role=status]');
@@ -14,10 +14,23 @@ define([], function () {
     let targets = new Map();
     let generation = 0;
 
+    const previewStatus = form.querySelector('.nova-status');
+    let states = {};
+    let restore = () => {};
+    const resizePreview = setupViewport(form,frame,highlight);
     function highlight() {
-      for (const node of new Set(targets.values())) node.removeAttribute('data-nova-category-selected');
-      if (shell.dataset.step === '3') targets.get(field.value)?.setAttribute('data-nova-category-selected','');
+      restore();
+      restore = () => {};
+      previewStatus.textContent = '';
+      if (shell.dataset.step !== '3') return;
+      const inventory = new Map(Array.from(targets,([handle,node])=>[handle,[node]]));
+      const matches = inventory.get(field.value);
+      restore = markPreview(form,frame.contentDocument?.body,inventory,states,matches);
+      if (matches) previewStatus.textContent = 'Highlighted ' + field.selectedOptions[0].textContent + '.';
+      else if (field.value.startsWith('meta_')) previewStatus.textContent = 'SEO metadata is available in the field list.';
+      else if (!frame.hidden) previewStatus.textContent = 'This field has no unique match in the category preview.';
     }
+    form.addEventListener('nova-preview-states',event=>{ states = event.detail; highlight(); });
     field.addEventListener('change',highlight);
     form.addEventListener('nova-rules-open',highlight);
     form.addEventListener('nova-design-open',highlight);
@@ -27,11 +40,14 @@ define([], function () {
       const next = form.querySelector('[data-next]');
       next.disabled = true;
       values = {};
+      restore();
+      states = {};
       targets.clear();
       contentFields = {};
       for (const option of Array.from(field.options)) if (option.dataset.categoryElement) option.remove();
       fields.replaceChildren();
       frame.hidden = link.hidden = true;
+      resizePreview();
       frame.removeAttribute('src');
       link.removeAttribute('href');
       if (!detail) {
@@ -50,7 +66,7 @@ define([], function () {
         const result = await response.json();
         if (current !== generation) return;
         if (!detail) {
-          for (const item of result.categories) category.add(new Option(item.name,String(item.id)));
+          for (const item of result.categories) category.add(new Option(item.name+' ('+(item.path || '#'+item.id)+')',String(item.id)));
           category.disabled = !result.categories.length;
           status.textContent = result.more ? 'Showing the first 50 matches. Refine your search for more.' :
             category.disabled ? 'No matching categories in this store view.' : 'Choose an example category.';
@@ -83,6 +99,7 @@ define([], function () {
         if (url.origin === location.origin) {
           frame.src = url.href;
           frame.hidden = false;
+          resizePreview();
         }
       } catch (error) { if (current === generation) status.textContent = error.message; }
     }
@@ -120,14 +137,11 @@ define([], function () {
           for (let node = event.target; node && node !== main; node = node.parentElement) {
             const handles = [...targets].filter(([,target])=>target === node).map(([handle])=>handle);
             if (!handles.length) continue;
-            field.value = handles.includes(field.value) ? field.value : handles[0];
+            field.value = handles[(handles.indexOf(field.value)+1) % handles.length];
             field.dispatchEvent(new Event('change'));
             break;
           }
         });
-        const style = doc.createElement('style');
-        style.textContent = '[data-nova-category-selected]{outline:3px solid #8511d9;outline-offset:2px}';
-        doc.head.append(style);
         highlight();
       }
       doc.addEventListener('click',event=>{ if (event.target.closest('a,area')) event.preventDefault(); },true);

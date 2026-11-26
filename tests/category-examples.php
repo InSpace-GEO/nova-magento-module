@@ -13,7 +13,7 @@ $examples = $services->get(CategoryExamples::class);
 $id = (int)$store->getId();
 foreach (['demo-bosmotieven'=>'Bosmotieven','demo-etalagegids'=>'Etalagegids'] as $key=>$name) {
     $items = $examples->search($id,$key);
-    if ($items['more'] || count($items['categories']) !== 1 || $items['categories'][0]['name'] !== $name) {
+    if ($items['more'] || count($items['categories']) !== 1 || $items['categories'][0]['name'] !== $name || $items['categories'][0]['path'] !== $key.'.html') {
         throw new RuntimeException('Could not find the expected category by URL key.');
     }
     $example = $examples->describe($id,$items['categories'][0]['id']);

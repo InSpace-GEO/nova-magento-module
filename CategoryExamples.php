@@ -21,7 +21,7 @@ class CategoryExamples
         if (mb_strlen($query) > 200) {
             throw new InvalidArgumentException('Search by category name or URL key using up to 200 characters.');
         }
-        $collection = $this->collection($storeId)->addAttributeToSelect('name');
+        $collection = $this->collection($storeId)->addAttributeToSelect(['name','url_key'])->addUrlRewriteToResult();
         if ($query !== '') {
             $match = '%'.addcslashes($query, "\\\\%_").'%';
             $collection->addAttributeToFilter([
@@ -33,7 +33,8 @@ class CategoryExamples
         $items = [];
         foreach ($collection as $category) {
             if (count($items) === 50) { return ['categories'=>$items,'more'=>true]; }
-            $items[] = ['id'=>(int)$category->getId(),'name'=>(string)$category->getName()];
+            $items[] = ['id'=>(int)$category->getId(),'name'=>(string)$category->getName(),
+                'path'=>(string)($category->getRequestPath() ?: $category->getUrlKey())];
         }
         return ['categories'=>$items,'more'=>false];
     }
