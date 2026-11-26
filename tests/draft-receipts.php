@@ -199,6 +199,21 @@ try {
         throw new RuntimeException('The collision did not retain its failure receipt across retries.');
     }
     echo "An occupied destination reported one stable failure event and replayed its acknowledgment.\n";
+    $withdrawn = ['id'=>'00000000-0000-4000-8000-0000000000df']+$collision;
+    touch($historyFile.'.withdraw');
+    for ($pass=0;$pass<2;$pass++) {
+        try { $apply($withdrawn); throw new LogicException('Accepted withdrawn delivery.'); }
+        catch (\InSpace\Nova\ServiceReadError $e) { if ($e->getCode() !== 410) { throw $e; } }
+    }
+    $path = $dir.'/attempts/'.hash('sha256',json_encode([$origin,$site,$withdrawn['id'],$attempt],JSON_THROW_ON_ERROR));
+    $journal = json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR);
+    $history = json_decode(file_get_contents($historyFile),true,flags:JSON_THROW_ON_ERROR);
+    $events = array_values(array_filter($history,fn ($event)=>$event['delivery_id'] === $withdrawn['id']));
+    if (array_column($events,'kind') !== ['received_complete','publication_failed'] || $journal['phase'] !== 'retired'
+        || $journal['event'] !== $events[1] || json_decode($journal['bytes'],true) !== $withdrawn) {
+        throw new RuntimeException('A withdrawn attempt lost its evidence or resent a receipt.');
+    }
+    echo "A withdrawn attempt retained its snapshot and pending receipt without resending.\n";
     $private = $dir.'/var/nova-private';
     $webSecret = bin2hex(random_bytes(32));
     \InSpace\Nova\Connection::handle($private,(string)$services->get(\Magento\Framework\App\DeploymentConfig::class)->get('crypt/key'),$settings+[
@@ -245,6 +260,13 @@ try {
         if ($webPage->isActive() || $webPage->getIdentifier() !== $slug.'-http'
             || !str_contains($webPage->getContent(),'Lokale inspectie')) {
             throw new RuntimeException('The receipt did not identify the mapped Magento review page.');
+        }
+        $state = \InSpace\Nova\Connection::handle($private,(string)$services->get(\Magento\Framework\App\DeploymentConfig::class)->get('crypt/key'),[]);
+        $goneId = '00000000-0000-4000-8000-0000000000de';
+        $goneLogs = array_values(array_filter($state['log'],fn ($row)=>$row['id'] === $goneId));
+        if (count($goneLogs) !== 1 || $goneLogs[0]['message'] !== 'Delivery superseded by posting-service (HTTP 410)'
+            || in_array($goneId,array_column($state['failed_deliveries'],'id'),true)) {
+            throw new RuntimeException('The withdrawn delivery was not retired and logged.');
         }
         echo "Magento acknowledged a signed HTTP notification and fetched, wrote and reported the disabled CMS page.\n";
     } finally {
