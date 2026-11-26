@@ -126,6 +126,20 @@ try {
     }
     $positional = '<p>Remove</p><p>Keep</p><p>Map</p>';
     $paths = array_keys(ContentFields::discover($positional));
+    $mixed = '<p data-note="x > y">A &amp; B <strong>old</strong> tail</p><p>{{block name="demo"}}<em>fixed</em></p>';
+    $parts = array_map(fn ($field)=>$field['text'],ContentFields::discover($mixed));
+    $lead = array_search('A & B',$parts,true);
+    $bold = array_search('old',$parts,true);
+    $tail = array_search('tail',$parts,true);
+    if (!$lead || !$bold || !$tail || in_array('{{block name="demo"}}',$parts,true)) { throw new RuntimeException('Mixed paragraph discovery failed.'); }
+    $changes = [$lead=>'First',$bold=>null,$tail=>'Final'];
+    $targets = ContentFields::createdTargets($mixed,$changes);
+    $written = ContentFields::replace($mixed,$changes);
+    if (ContentFields::replace($written,[$targets[$lead]=>'Start',$targets[$tail]=>'End']) !==
+        '<p data-note="x > y">Start <strong></strong> End</p><p>{{block name="demo"}}<em>fixed</em></p>'
+        || ContentFields::replace($mixed,[$lead=>null]) !== str_replace('A &amp; B','',$mixed)) {
+        throw new RuntimeException('Mixed text omission or an adjacent update changed the wrong bytes.');
+    }
     $projected = ContentFields::createdTargets($positional,[$paths[0]=>null,$paths[2]=>'First version']);
     $after = ContentFields::replace($positional,[$paths[0]=>null,$paths[2]=>'First version']);
     if (ContentFields::replace($after,[$projected[$paths[2]]=>'Second version']) !== '<p>Keep</p><p>Second version</p>') {

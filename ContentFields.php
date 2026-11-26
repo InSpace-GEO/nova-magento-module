@@ -123,6 +123,40 @@ final class ContentFields
         return $fields;
     }
 
+    /** Link a direct text node in mixed markup to its original byte range. */
+    private static function textRuns(string $html): array
+    {
+        $marker = 'novarun'.bin2hex(random_bytes(12)).':';
+        $ranges = [];
+        $marked = preg_replace_callback('~(?<=>)([^<>]+)(?=<)~',static function ($match) use ($marker,&$ranges) {
+            [$raw,$start] = $match[0];
+            if (trim($raw) === '' || str_contains($raw,'{{')) { return $raw; }
+            $index = count($ranges);
+            $ranges[] = [$raw,$start];
+            return $marker.$index.':'.$raw;
+        },$html,flags:PREG_OFFSET_CAPTURE);
+        if (!$ranges || $marked === null) { return []; }
+        $doc = new DOMDocument();
+        $doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$marked.'</body></html>',LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $block = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::summary or self::a';
+        $inline = 'self::span or self::em or self::strong or self::b or self::i or self::u or self::mark or self::sub or self::sup';
+        $parents = '//body//*[* and ('.$block.' or (('.$inline.') and ancestor::*['.$block.']))]';
+        $fields = [];
+        foreach ((new DOMXPath($doc))->query($parents.'/text()') as $node) {
+            if (!preg_match('/^'.$marker.'(\d+):/',$node->nodeValue,$prefix)) { continue; }
+            [$raw,$start] = $ranges[(int)$prefix[1]];
+            $decoded = substr($node->nodeValue,strlen($prefix[0]));
+            if ($decoded !== html_entity_decode($raw,ENT_QUOTES | ENT_HTML5,'UTF-8') || str_contains($decoded,'{{')) { continue; }
+            $text = trim(preg_replace('/\s+/u',' ',$decoded));
+            if ($text === '') { continue; }
+            $key = 'text_'.hash('sha256',$node->getNodePath());
+            $tag = $node->parentNode->nodeName;
+            $fields[$key] = [['tag'=>$tag,'run'=>true,'text'=>$text,'label'=>strtoupper($tag).' · '.mb_strimwidth($text,0,64,'…')],
+                $start + strspn($raw," \t\r\n"),strlen(trim($raw," \t\r\n"))];
+        }
+        return $fields;
+    }
+
     public static function discover(string $html): array
     {
         if ($html === '' || strlen($html) > 1048576) { return []; }
@@ -132,7 +166,7 @@ final class ContentFields
             $tag = $node->nodeName;
             $fields[$id] = ['tag'=>$tag, 'text'=>$text, 'label'=>strtoupper($tag).' · '.mb_strimwidth($text,0,64,'…')];
         }
-        return $fields + array_map(static fn ($item) => $item[0], self::links($html) + self::imageDescriptions($html));
+        return $fields + array_map(static fn ($item) => $item[0], self::links($html) + self::imageDescriptions($html) + self::textRuns($html));
     }
 
     /** Deleting an earlier sibling during creation can change the XPath of a mapped element. */
@@ -175,7 +209,14 @@ final class ContentFields
         $edits = [];
         $links = self::links($html);
         $images = self::imageDescriptions($html);
+        $runs = self::textRuns($html);
         foreach ($changes as $id => $value) {
+            if (isset($runs[$id])) {
+                [,$offset,$length] = $runs[$id];
+                $escaped = htmlspecialchars($value ?? '',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
+                $edits[] = [$offset,$length,strtr($escaped,['{'=>'&#123;','}'=>'&#125;'])];
+                continue;
+            }
             if (isset($images[$id])) {
                 [,[$offset,$length],$insert] = $images[$id];
                 $safe = strtr(htmlspecialchars($value ?? '',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'),['{'=>'&#123;','}'=>'&#125;']);
@@ -204,9 +245,18 @@ final class ContentFields
                 $inner += strlen($leading[0]);
                 $innerLength -= strlen($separator);
             }
-            if ($value === null) { $edits[] = [$start,$length,$separator]; }
+            // A neighboring mapped text run still needs its native DOM boundary on later deliveries.
+            $retainBoundary = false;
+            if ($value === null) {
+                foreach ([$node->previousSibling,$node->nextSibling] as $sibling) {
+                    if ($sibling instanceof \DOMText && isset($changes['text_'.hash('sha256',$sibling->getNodePath())])) {
+                        $retainBoundary = true;
+                    }
+                }
+            }
+            if ($value === null && !$retainBoundary) { $edits[] = [$start,$length,$separator]; }
             else {
-                $escaped = htmlspecialchars($value,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
+                $escaped = htmlspecialchars($value ?? '',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
                 $edits[] = [$inner,$innerLength,strtr($escaped,['{'=>'&#123;','}'=>'&#125;'])];
             }
         }

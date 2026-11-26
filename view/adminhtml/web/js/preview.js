@@ -648,9 +648,35 @@ function setup(form) {
       }
       const item = contentFields[handle];
       if (!item) return [];
+      if (item.run) {
+        const key = 'run:' + item.tag;
+        if (!index.has(key)) {
+          const byText = new Map();
+          for (const parent of region.querySelectorAll('.column.main '+item.tag)) {
+            if (!parent.childElementCount || parent.hasAttribute('data-nova-preview-run')) continue;
+            for (const child of Array.from(parent.childNodes)) {
+              const wrapped = child.nodeType === 1 && child.hasAttribute('data-nova-preview-run');
+              if (child.nodeType !== 3 && !wrapped) continue;
+              const text = child.textContent.trim().replace(/\s+/g,' ');
+              if (!text) continue;
+              const node = wrapped ? child : parent.ownerDocument.createElement('span');
+              if (!wrapped) {
+                node.dataset.novaPreviewRun = '';
+                child.replaceWith(node);
+                node.append(child);
+              }
+              if (!byText.has(text)) byText.set(text,[]);
+              byText.get(text).push(node);
+            }
+          }
+          index.set(key,byText);
+        }
+        return index.get(key).get(item.text) || [];
+      }
       if (!index.has(item.tag)) {
         const byText = new Map();
         for (const node of region.querySelectorAll('.column.main '+item.tag)) {
+          if (node.hasAttribute('data-nova-preview-run')) continue;
           if (node.childElementCount && item.tag !== 'a') continue;
           const text = item.tag === 'img' ? node.getAttribute('alt') || '' : node.textContent.trim().replace(/\s+/g,' ');
           if (!byText.has(text)) byText.set(text,[]);
