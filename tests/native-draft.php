@@ -86,6 +86,7 @@ try {
     $images = '<img data-alt="keep" src="/first.jpg" ALT=\'Old &amp; image\'><img src="/second.jpg"/><img src="/third.jpg" alt="Decorative">';
     $button = '<a class="action primary" href="/measure"><span>View <strong>instructions</strong></span></a>';
     $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images.$button
+        .'<figure data-content-type="image"><figcaption data-element="caption">Print sample</figcaption></figure>'
         .'<p>Check<em class="accent"> width </em>before <strong>installation</strong>.</p>';
     $blank = $services->get(PageFactory::class)->create()->setIdentifier($slug.'-blank')->setStores([(int)$store->getId()])
         ->setTitle('Fallback title test')->setContentHeading('')->setContent($markup)->setIsActive(true);
@@ -112,6 +113,12 @@ try {
         'values'=>[$url=>'https://example.org/search?a=1&b=2',$label=>'Find & compare',$directiveLabel=>'Catalog'],'omit_on_create'=>[]];
     $linkPlan['values'] += [$alts[0]=>'First & second',$alts[1]=>'New "description"',$buttonUrl=>'/guide?size=1&shape=2'];
     $linkPlan['omit_on_create'][] = $alts[2];
+    $caption = array_key_first(array_filter($inventory,fn ($field) => $field['tag'] === 'figcaption'));
+    if (!$caption || ContentFields::templateLabels($inventory)[$caption] !== 'Image caption 1'
+        || ContentFields::replace($markup,[$caption=>null]) !== str_replace('<figcaption data-element="caption">Print sample</figcaption>','',$markup)) {
+        throw new RuntimeException('Image caption discovery or omission changed the figure.');
+    }
+    $linkPlan['values'][$caption] = 'Print & colour';
     $inline = array_search('width',array_map(fn ($field)=>$field['text'],$inventory),true);
     $omittedInline = array_search('installation',array_map(fn ($field)=>$field['text'],$inventory),true);
     $linkPlan['values'][$inline] = 'height & width';
@@ -122,6 +129,7 @@ try {
     $expectedLinks = str_replace(['Old &amp; image','<img src="/second.jpg"','alt="Decorative"'],
         ['First &amp; second','<img alt="New &quot;description&quot;" src="/second.jpg"','alt=""'],$expectedLinks);
     $expectedLinks = str_replace('href="/measure"','href="/guide?size=1&amp;shape=2"',$expectedLinks);
+    $expectedLinks = str_replace('>Print sample<','>Print &amp; colour<',$expectedLinks);
     $expectedLinks = str_replace(['> width <','<strong>installation</strong>'],['> height &amp; width <',''],$expectedLinks);
     if ($linkDraft->isActive() || $linkDraft->getContent() !== $expectedLinks || $pages->getById($blank->getId())->getContent() !== $markup) {
         throw new RuntimeException('Link draft or source markup mismatch.');

@@ -14,7 +14,7 @@ final class ContentFields
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) { return []; }
         $nodes = [];
         $xpath = new DOMXPath($doc);
-        $block = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::summary';
+        $block = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::figcaption or self::summary';
         $inline = 'self::strong or self::em or self::b or self::i or self::span or self::u or self::mark or self::sup or self::sub';
         $eligible = $block.' or (('.$inline.') and ancestor::*['.$block.' or self::a])';
         foreach ($xpath->query('//body//*['.$eligible.'][not(*) and not(comment())]') as $node) {
@@ -138,7 +138,7 @@ final class ContentFields
         if (!$ranges || $marked === null) { return []; }
         $doc = new DOMDocument();
         $doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$marked.'</body></html>',LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-        $block = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::summary or self::a';
+        $block = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::figcaption or self::summary or self::a';
         $inline = 'self::span or self::em or self::strong or self::b or self::i or self::u or self::mark or self::sub or self::sup';
         $parents = '//body//*[* and ('.$block.' or (('.$inline.') and ancestor::*['.$block.']))]';
         $fields = [];
@@ -181,7 +181,7 @@ final class ContentFields
                 continue;
             }
             $kind = match ($field['tag']) {
-                'img'=>'Image description', 'p'=>'Paragraph', 'li'=>'List item', 'summary'=>'Summary',
+                'img'=>'Image description', 'p'=>'Paragraph', 'li'=>'List item', 'figcaption'=>'Image caption', 'summary'=>'Summary',
                 default=>strtoupper($field['tag']).(str_starts_with($handle,'heading_') ? ' heading' : ' text'),
             };
             if (!empty($field['run'])) { $kind .= ' fragment'; }
@@ -218,7 +218,7 @@ final class ContentFields
         if (strlen($html) > 1048576) { throw new RuntimeException('Page exceeds the supported mapping size.'); }
         $attribute = 'data-nova-'.bin2hex(random_bytes(12));
         $ranges = [];
-        $pattern = '~<(h[1-6]|p|li|summary|strong|em|b|i|span|u|mark|sup|sub)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</\1\s*>~i';
+        $pattern = '~<(h[1-6]|p|li|figcaption|summary|strong|em|b|i|span|u|mark|sup|sub)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</\1\s*>~i';
         $marked = preg_replace_callback($pattern, static function ($m) use (&$ranges,$attribute) {
             $index = count($ranges);
             [$start,$offset] = $m[0];
