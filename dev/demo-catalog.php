@@ -22,6 +22,8 @@ $categories = $services->get(CategoryRepositoryInterface::class);
 $products = $services->get(ProductRepositoryInterface::class);
 $root = $categories->get($store->getRootCategoryId(), 0);
 foreach ([
+    ['demo-montagevraag', 'Een montagevraag stellen', '1column', 'Stuur een vraag naar de montageadviseur.',
+        '<p>Leg je vraag voor aan de werkplaats.</p><a href="mailto:montage@example.test?subject=Montageadvies">Mail de montageadviseur</a>'],
     ['demo-materiaalkeuze', 'Wandmaterialen vergelijken', '1column', 'Vergelijk de afwerking en het onderhoud per materiaal.',
         '<table><caption>Materiaaladvies per ruimte</caption><thead><tr><th scope="col">Afwerking</th><th scope="col">Onderhoud</th></tr></thead><tbody><tr><th scope="row">Mat vliesbehang</th><td>Afnemen met een droge doek</td></tr><tr><th scope="row">Afwasbaar vinyl</th><td>Reinigen met een licht vochtige doek</td></tr></tbody></table>'],
     ['wandadvies/kleur-kiezen', 'Een wandkleur kiezen', '1column', 'Beoordeel een kleurstaal bij daglicht.',

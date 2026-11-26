@@ -3,6 +3,7 @@
 use InSpace\Nova\LayoutRules;
 
 require __DIR__ . '/../LayoutRules.php';
+require __DIR__ . '/../ContentFields.php';
 $dir = sys_get_temp_dir() . '/nova-rules-' . bin2hex(random_bytes(8));
 $scope = ['en', 'service-example'];
 $save = ['operation' => 'save', 'revision' => '0', 'purpose' => 'h1', 'instructions' => 'Use the page heading.', 'contentType' => 'service'];

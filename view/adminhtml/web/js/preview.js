@@ -624,7 +624,9 @@ function setup(form) {
   let inventoryReady = false;
   let pendingTarget = null;
   function linkDestination(handle) {
-    return handle.startsWith('link_text_') ? contentFields[handle.replace('link_text_', 'link_url_')]?.href : contentFields[handle]?.href;
+    if (!handle.startsWith('link_text_')) return contentFields[handle]?.href;
+    const hash = handle.slice('link_text_'.length);
+    return (contentFields['link_url_'+hash] || contentFields['link_email_'+hash])?.href;
   }
   function updateFieldList(inventory = {}) {
     const selected = field.value;
@@ -782,7 +784,7 @@ function setup(form) {
       for (const [handle,nodes] of inventory) {
         if (nodes.length !== 1) continue;
         const element = nodes[0];
-        const owner = handle.replace(/^link_(?:text|url)_/,'link_');
+        const owner = handle.replace(/^link_(?:text|url|email)_/,'link_');
         if (!owners.has(element)) owners.set(element,owner);
         else if (owners.get(element) !== owner) owners.set(element,null);
       }
@@ -839,13 +841,14 @@ function setup(form) {
           const nested = handles.filter(handle => handles.every(other => other === handle ||
             current.get(other).some(parent => current.get(handle).some(node => parent !== node && parent.contains(node)))));
           if (nested.length === 1) {
-            const link = handles.find(handle => handle.startsWith('link_url_'));
+            const link = handles.find(handle => /^link_(url|email)_/.test(handle));
             handles = link && field.value !== link ? [link] : nested;
           }
         }
-        if (handles.length === 2
-            && handles[0].startsWith('link_text_') && handles[1] === handles[0].replace('link_text_', 'link_url_')) {
-          handles.splice(field.value === handles[1] ? 0 : 1, 1);
+        if (handles.length === 2) {
+          const label = handles.find(handle => handle.startsWith('link_text_'));
+          const destination = handles.find(handle => handle.replace(/^link_(url|email)_/,'link_text_') === label && handle !== label);
+          if (destination) handles = [field.value === label ? destination : label];
         }
         if (handles.length !== 1) {
           status.textContent = 'This storefront element has no unique CMS page field. Choose a destination from the field list.';

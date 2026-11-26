@@ -83,9 +83,13 @@ try {
     checked(array_values($labels) === ['H2 heading 1','H2 heading 2','Link 1 text','Link 1 URL','Image description 1']);
     $link = array_search('Link 1 URL',$labels,true);
     $alt = array_search('Image description 1',$labels,true);
-    $available = ['intro'=>true,$link=>true,$alt=>true];
+    $emailLabels = ContentFields::templateLabels(ContentFields::discover('<a href="mailto:team@example.test?subject=Advice">Contact us</a>'));
+    $email = array_search('Link 1 email address',$emailLabels,true);
+    checked(is_string($email));
+    $available = ['intro'=>true,$link=>true,$alt=>true,$email=>true];
     LayoutRules::handle("$dir/layouts",$scope,$link,['revision'=>'2','purpose'=>'link_url']+$rules,$available);
     LayoutRules::handle("$dir/layouts",$scope,$alt,['revision'=>'3','purpose'=>'image_alt']+$rules,$available);
+    LayoutRules::handle("$dir/layouts",$scope,$email,['revision'=>'4','purpose'=>'email']+$rules,$available);
     $urlProjection = LayoutRules::handle("$dir/layouts",$scope,$link,$project,$available);
     $urlProjection += ['design'=>$design,'source'=>$scope];
     $latest = $sync($urlProjection);
@@ -97,6 +101,14 @@ try {
     $urlDelivery = ['configuration'=>$config,'content'=>$delivery['content']+[$urlId=>'https://example.org/test']]+$delivery;
     $altId = array_search($alt,$urlProjection['targets'],true);
     $urlDelivery['content'][$altId] = 'A forest wall';
+    $emailId = array_search($email,$urlProjection['targets'],true);
+    checked(array_column($config['fields'],'value_type','id')[$emailId] === 'email');
+    $urlDelivery['content'][$emailId] = 'advice@example.test';
+    checked($resolve($urlDelivery)['values'][$email] === 'advice@example.test');
+    $bad = $urlDelivery;
+    $bad['content'][$emailId] = "bad@example.test\r\nbcc:other@example.test";
+    try { $resolve($bad); throw new LogicException('Accepted an invalid email.'); }
+    catch (RuntimeException $e) { checked(str_contains($e->getMessage(),'Expected email')); }
     checked($resolve($urlDelivery)['values'][$alt] === 'A forest wall');
     checked($resolve($urlDelivery)['values'][$link] === 'https://example.org/test');
     $urlDelivery['content'][$urlId] = 'javascript:void(0)';

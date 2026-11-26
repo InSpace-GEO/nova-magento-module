@@ -223,7 +223,7 @@ final class DraftWriter
         $fields = $targets ? ContentFields::discover($html) : [];
         $samples = [];
         foreach ($targets as $key=>$native) {
-            if (isset($fields[$native])) { $samples[$key] = $fields[$native]['href'] ?? $fields[$native]['text']; }
+            if (isset($fields[$native])) { $samples[$key] = $fields[$native]['email'] ?? $fields[$native]['href'] ?? $fields[$native]['text']; }
         }
         return $samples;
     }

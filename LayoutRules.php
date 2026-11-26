@@ -30,7 +30,11 @@ final class LayoutRules
             return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Leave image description empty on new pages'] : [])
                 + ['image_alt'=>'Image description','custom'=>'Custom purpose'];
         }
-        if (preg_match('/^link_url_[0-9a-f]{64}$/D',$handle)) {
+        if (ContentFields::valueType($handle) === 'email') {
+            return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Omit this email destination from new pages'] : [])
+                + ['email'=>'Email address','custom'=>'Custom purpose'];
+        }
+        if (ContentFields::valueType($handle) === 'url') {
             return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Omit this link URL from new pages'] : [])
                 + ['link_url'=>'Link URL','custom'=>'Custom purpose'];
         }
@@ -40,11 +44,7 @@ final class LayoutRules
             'faq_answer' => 'FAQ answer', 'banner' => 'Banner content', 'cta' => 'Call to action',
             'custom' => 'Custom purpose'];
         if ($optional && !in_array($handle, ['title', 'slug'], true)) {
-            if (preg_match('/^link_url_[0-9a-f]{64}$/D',$handle)) {
-            return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Omit this link URL from new pages'] : [])
-                + ['link_url'=>'Link URL','custom'=>'Custom purpose'];
-        }
-        $roles = ['unmapped' => $roles['unmapped'], 'omit' => 'Omit this field from new pages'] + $roles;
+            $roles = ['unmapped' => $roles['unmapped'], 'omit' => 'Omit this field from new pages'] + $roles;
         }
         if (preg_match('/heading|button|tab_title|question/i', $handle)) {
             return array_diff_key($roles, array_flip(['intro', 'content', 'faq_answer', 'banner']));
@@ -82,7 +82,7 @@ final class LayoutRules
             $id = 'field_' . hash('sha256', $handle);
             $targets[$id] = $handle;
             $destinations[] = ['id'=>$id, 'label'=>$labels[$handle] ?? $handle, 'purpose'=>$rule['label'] ?? $roles[$purpose],
-                'value_type'=>preg_match('/^link_url_[0-9a-f]{64}$/D',$handle) ? 'url' : 'text', 'required'=>(!$available[$handle] || ($rule['required'] ?? false)), 'instructions'=>$rule['instructions']];
+                'value_type'=>ContentFields::valueType($handle), 'required'=>(!$available[$handle] || ($rule['required'] ?? false)), 'instructions'=>$rule['instructions']];
             if (in_array($purpose, ['title','h1','meta_description','content','top_content','bottom_content','image_alt'], true)) {
                 $hints[] = ['field_id'=>$id, 'source_fields'=>[$purpose]];
             }

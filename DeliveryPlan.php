@@ -45,9 +45,10 @@ final class DeliveryPlan
                 if ($field['required']) { throw new RuntimeException(sprintf('A required delivery value is missing for "%s" in template revision %d.',$target,$config['revision'])); }
                 continue;
             }
-            $url = preg_match('/^link_url_[0-9a-f]{64}$/D',$authority['targets'][$id]);
-            if ($field['value_type'] !== ($url ? 'url' : 'text') || !is_string($content[$id])
-                || ($url && !ContentFields::validLink($content[$id]))) {
+            $type = ContentFields::valueType($authority['targets'][$id]);
+            if ($field['value_type'] !== $type || !is_string($content[$id])
+                || ($type === 'url' && !ContentFields::validLink($content[$id]))
+                || ($type === 'email' && !ContentFields::validEmail($content[$id]))) {
                 throw new RuntimeException(sprintf('Invalid value for "%s" in template revision %d. Expected %s.',$target,$config['revision'],$fields[$id]['value_type']));
             }
             $values[$authority['targets'][$id]] = $content[$id];

@@ -4,6 +4,7 @@ use InSpace\Nova\LayoutRules;
 
 require __DIR__.'/../Connection.php';
 require __DIR__.'/../LayoutRules.php';
+require __DIR__.'/../ContentFields.php';
 $root = sys_get_temp_dir().'/nova-owners-'.bin2hex(random_bytes(8));
 $directory = $root.'/connection';
 $key = random_bytes(32);

@@ -86,6 +86,7 @@ try {
     $images = '<img data-alt="keep" src="/first.jpg" ALT=\'Old &amp; image\'><img src="/second.jpg"/><img src="/third.jpg" alt="Decorative">';
     $button = '<a class="action primary" href="/measure"><span>View <strong>instructions</strong></span></a>';
     $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images.$button
+        .'<a href="mailto:team@example.test?subject=Print%20advies&amp;body=Hallo">Mail the team</a>'
         .'<table><caption>Finishes</caption><tr><th scope="row">Surface</th><td colspan="2">Old care advice</td></tr></table>'
         .'<figure data-content-type="image"><figcaption data-element="caption">Print sample</figcaption></figure>'
         .'<p>Check<em class="accent"> width </em>before <strong>installation</strong>.</p>';
@@ -94,7 +95,7 @@ try {
     $blank = $pages->save($blank);
     $inventory = ContentFields::discover($markup);
     $links = array_keys(array_filter($inventory, fn ($item) => $item['tag'] === 'a'));
-    if (count($links) !== 4) { throw new RuntimeException('Expected two labels and two literal URLs.'); }
+    if (count($links) !== 6) { throw new RuntimeException('Expected three labels, two literal URLs and one email.'); }
     [$label,$url,$directiveLabel,$buttonUrl] = $links;
     if ($inventory[$buttonUrl]['href'] !== '/measure' || $inventory[$buttonUrl]['text'] !== 'View instructions'
         || ContentFields::replace($button, [array_key_first(array_filter(ContentFields::discover($button),fn ($field)=>isset($field['href'])))=>null]) !== str_replace(' href="/measure"','',$button)) {
@@ -113,6 +114,12 @@ try {
     $linkPlan = ['scope'=>[[(int)$store->getId()],(int)$blank->getId()],
         'values'=>[$url=>'https://example.org/search?a=1&b=2',$label=>'Find & compare',$directiveLabel=>'Catalog'],'omit_on_create'=>[]];
     $linkPlan['values'] += [$alts[0]=>'First & second',$alts[1]=>'New "description"',$buttonUrl=>'/guide?size=1&shape=2'];
+    $email = $links[5];
+    if (!str_starts_with($email,'link_email_') || ContentFields::replace($markup,[$email=>null]) !==
+        str_replace(' href="mailto:team@example.test?subject=Print%20advies&amp;body=Hallo"','',$markup)) {
+        throw new RuntimeException('Omitting an email changed its label or adjacent markup.');
+    }
+    $linkPlan['values'][$email] = 'print+advies@example.test';
     $linkPlan['omit_on_create'][] = $alts[2];
     $caption = array_key_first(array_filter($inventory,fn ($field) => $field['tag'] === 'figcaption'));
     if (!$caption || ContentFields::templateLabels($inventory)[$caption] !== 'Image caption 1'
@@ -138,6 +145,7 @@ try {
     $expectedLinks = str_replace(['Old &amp; image','<img src="/second.jpg"','alt="Decorative"'],
         ['First &amp; second','<img alt="New &quot;description&quot;" src="/second.jpg"','alt=""'],$expectedLinks);
     $expectedLinks = str_replace('href="/measure"','href="/guide?size=1&amp;shape=2"',$expectedLinks);
+    $expectedLinks = str_replace('mailto:team@example.test','mailto:print%2Badvies@example.test',$expectedLinks);
     $expectedLinks = str_replace('>Print sample<','>Print &amp; colour<',$expectedLinks);
     $expectedLinks = str_replace(['>Surface<','>Old care advice<'],['>Finish &amp; texture<','><'],$expectedLinks);
     $expectedLinks = str_replace(['> width <','<strong>installation</strong>'],['> height &amp; width <',''],$expectedLinks);
@@ -178,6 +186,7 @@ try {
         'source_sha256'=>str_repeat('b',64)]+$linkDelivery;
     $nextPlan = ['values'=>[$url=>'/new-location',$label=>'Updated label',$alts[1]=>'Updated description',$buttonUrl=>'/new-guide']]+$linkPlan;
     $nextPlan['values'][$inline] = 'depth';
+    $nextPlan['values'][$email] = 'updates@example.test';
     $linkDraft->setContent(str_replace('<strong>instructions</strong>','<em>editorial advice</em>',$linkDraft->getContent()).'<aside>Keep this</aside>');
     $pages->save($linkDraft);
     if ($writer->create($dir,$next,$nextPlan,(string)$actor->getId(),true) !== (string)$linkDraft->getId()) {
@@ -188,6 +197,7 @@ try {
         ['/new-location','Updated label','Updated description'],$expectedLinks).'<aside>Keep this</aside>';
     $updated = str_replace(['/guide?size=1&amp;shape=2','<strong>instructions</strong>'],['/new-guide','<em>editorial advice</em>'],$updated);
     $updated = str_replace('> height &amp; width <','> depth <',$updated);
+    $updated = str_replace('mailto:print%2Badvies@example.test','mailto:updates@example.test',$updated);
     if ($linkDraft->getContent() !== $updated) { throw new RuntimeException('A link or alt update changed unrelated source bytes.'); }
     $linkDraft->setContent(str_replace('Updated label','An editor changed this',$updated));
     $pages->save($linkDraft);

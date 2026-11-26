@@ -38,6 +38,17 @@ final class ContentFields
             && filter_var($value, FILTER_VALIDATE_URL) !== false);
     }
 
+    public static function validEmail(string $value): bool
+    {
+        return strlen($value) <= 254 && !preg_match('/[\r\n,]/',$value) && filter_var($value,FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    public static function valueType(string $handle): string
+    {
+        if (preg_match('/^link_(email|url)_[0-9a-f]{64}$/D',$handle,$match)) { return $match[1]; }
+        return 'text';
+    }
+
     /** Locate link attributes independently of any formatted content inside the anchor. */
     private static function links(string $html): array
     {
@@ -70,7 +81,12 @@ final class ContentFields
                 continue;
             }
             $href = $node->getAttribute('href');
-            if (!self::validLink($href)) { continue; }
+            $email = null;
+            if (stripos($href,'mailto:') === 0) {
+                $recipient = substr($href,7,strcspn(substr($href,7),'?#'));
+                $email = rawurldecode($recipient);
+                if (!self::validEmail($email) || str_contains($href,'{{')) { continue; }
+            } elseif (!self::validLink($href)) { continue; }
             $offset = 0;
             $range = null;
             $attr = '~\G\s+([^\s=/"\'<>]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>\x60]+)))?~';
@@ -80,9 +96,15 @@ final class ContentFields
                 if ($range !== null || ($part[2][1] < 0 && $part[3][1] < 0)) { continue 2; }
                 [$raw,$pos] = $part[2][1] >= 0 ? $part[2] : $part[3];
                 $range = [[$base+$pos,strlen($raw)],[$base+$part[0][1],strlen($part[0][0])]];
+                if ($email !== null) {
+                    if (!preg_match('/^mailto:([^?#]*)/i',$raw,$uri) || $uri[1] !== $recipient) { continue 2; }
+                    $range[0] = [$base+$pos+7,strlen($uri[1])];
+                }
             }
             if ($range && trim(substr($attrs,$offset)) === '') {
-                $fields['link_url_'.$hash] = [$info + ['href'=>$href,'label'=>'Link URL · '.$label], ...$range];
+                if ($email !== null) {
+                    $fields['link_email_'.$hash] = [$info + ['href'=>$href,'email'=>$email,'label'=>'Email address · '.$label], ...$range];
+                } else { $fields['link_url_'.$hash] = [$info + ['href'=>$href,'label'=>'Link URL · '.$label], ...$range]; }
             }
         }
         return $fields;
@@ -179,7 +201,7 @@ final class ContentFields
             if (str_starts_with($handle,'link_')) {
                 $node = substr($handle,-64);
                 $links[$node] ??= count($links)+1;
-                $labels[$handle] = 'Link '.$links[$node].(str_starts_with($handle,'link_url_') ? ' URL' : ' text');
+                $labels[$handle] = 'Link '.$links[$node].match (self::valueType($handle)) { 'url'=>' URL','email'=>' email address',default=>' text' };
                 continue;
             }
             $kind = match ($field['tag']) {
@@ -201,13 +223,14 @@ final class ContentFields
         foreach ($changes as $key=>$value) {
             if ($value === null || $value === '') { continue; }
             $marker = '/nova-field-'.bin2hex(random_bytes(16));
+            if (self::valueType($key) === 'email') { $marker = substr($marker,1).'@example.test'; }
             $markers[$marker] = $key;
             $changes[$key] = $marker;
         }
         $targets = [];
         if ($markers) {
             foreach (self::discover(self::replace($html,$changes)) as $native=>$field) {
-                $marker = $field['href'] ?? $field['text'];
+                $marker = $field['email'] ?? $field['href'] ?? $field['text'];
                 if (isset($markers[$marker])) { $targets[$markers[$marker]] = $native; }
             }
         }
@@ -249,7 +272,10 @@ final class ContentFields
                 continue;
             }
             if (isset($links[$id])) {
-                if ($value !== null && isset($links[$id][0]['href']) && !self::validLink($value)) {
+                if ($value !== null && isset($links[$id][0]['email'])) {
+                    if (!self::validEmail($value)) { throw new RuntimeException('Invalid email destination.'); }
+                    $value = str_replace('%40','@',rawurlencode($value));
+                } elseif ($value !== null && isset($links[$id][0]['href']) && !self::validLink($value)) {
                     throw new RuntimeException('Invalid destination URL.');
                 }
                 [$offset,$length] = $links[$id][$value === null ? 2 : 1];
