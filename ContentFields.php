@@ -45,6 +45,7 @@ final class ContentFields
 
     public static function valueType(string $handle): string
     {
+        if (preg_match('/^image_url_[0-9a-f]{64}$/D',$handle)) { return 'url'; }
         if (preg_match('/^link_(email|url)_[0-9a-f]{64}$/D',$handle,$match)) { return $match[1]; }
         return 'text';
     }
@@ -110,8 +111,8 @@ final class ContentFields
         return $fields;
     }
 
-    /** Locate alt attributes in the original tag so image URLs and Page Builder directives stay intact. */
-    private static function imageDescriptions(string $html): array
+    /** Locate image attributes in the original tag so unrelated markup and directives survive edits. */
+    private static function imageFields(string $html): array
     {
         $marker = 'data-nova-'.bin2hex(random_bytes(12));
         $tags = [];
@@ -125,16 +126,28 @@ final class ContentFields
         $doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$marked.'</body></html>',LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         $fields = [];
         $attribute = '~\G\s+([^\s=/"\'<>]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>\x60]+)))?~';
-        foreach ((new DOMXPath($doc))->query('//body//img[@'.$marker.']') as $node) {
+        $xpath = new DOMXPath($doc);
+        foreach ($xpath->query('//body//img[@'.$marker.']') as $node) {
             [$attrs,$base] = $tags[(int)$node->getAttribute($marker)];
             $offset = 0;
-            $range = null;
+            $range = $source = $sourceAttribute = null;
+            $sourceCount = 0;
             while (preg_match($attribute,$attrs,$part,PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL,$offset)) {
                 $offset += strlen($part[0][0]);
-                if (strcasecmp($part[1][0],'alt') !== 0) { continue; }
-                if ($range !== null || ($part[2][1] < 0 && $part[3][1] < 0)) { continue 2; }
+                $name = strtolower($part[1][0]);
+                if ($name === 'src') { $sourceCount++; }
+                if (!in_array($name,['alt','src'],true)) { continue; }
+                if ($part[2][1] < 0 && $part[3][1] < 0) {
+                    if ($name === 'alt') { continue 2; }
+                    continue;
+                }
                 [$raw,$pos] = $part[2][1] >= 0 ? $part[2] : $part[3];
-                $range = [$base+$pos,strlen($raw)];
+                if ($name === 'src') {
+                    $source = [$base+$pos,strlen($raw)];
+                    $sourceAttribute = [$base+$part[0][1],strlen($part[0][0])];
+                } elseif ($range === null) {
+                    $range = [$base+$pos,strlen($raw)];
+                } else { continue 2; }
             }
             $alt = $node->getAttribute('alt');
             if (!in_array(trim(substr($attrs,$offset)),['','/'],true) || str_contains($alt,'{{')) { continue; }
@@ -143,6 +156,16 @@ final class ContentFields
             $key = 'image_alt_'.hash('sha256',$node->getNodePath());
             $fields[$key] = [['tag'=>'img','text'=>$alt,'src'=>$src,'label'=>'Image description · '.mb_strimwidth($label,0,64,'…')],
                 $range ?? [$base,0],$range === null];
+            // Responsive and lazy sources can override src. Keep their native asset selection intact.
+            $assetDirective = preg_match("~^\\{\\{(?:view|media)\\s+url=(['\"])[a-zA-Z0-9/_.-]+\\1\\}\\}$~D",$src);
+            if ($sourceCount === 1 && $source && ($assetDirective || self::validLink($src)) && !$node->hasAttribute('srcset')
+                && !$node->hasAttribute('data-src') && !$node->hasAttribute('data-lazy-src')
+                && !$node->hasAttribute('data-srcset') && !$node->hasAttribute('data-lazy-srcset')
+                && !$xpath->evaluate('boolean(ancestor::picture/source)',$node)) {
+                $key = 'image_url_'.hash('sha256',$node->getNodePath());
+                $fields[$key] = [['tag'=>'img','text'=>$src,'alt'=>$alt,'src'=>$src,'label'=>'Image URL · '.mb_strimwidth($label,0,64,'…')],
+                    $source,false,$sourceAttribute];
+            }
         }
         return $fields;
     }
@@ -190,7 +213,7 @@ final class ContentFields
             $tag = $node->nodeName;
             $fields[$id] = ['tag'=>$tag, 'text'=>$text, 'label'=>strtoupper($tag).' · '.mb_strimwidth($text,0,64,'…')];
         }
-        return $fields + array_map(static fn ($item) => $item[0], self::links($html) + self::imageDescriptions($html) + self::textRuns($html));
+        return $fields + array_map(static fn ($item) => $item[0], self::links($html) + self::imageFields($html) + self::textRuns($html));
     }
 
     /** Name mapped regions without sending storefront copy, hrefs or asset paths. */
@@ -205,7 +228,7 @@ final class ContentFields
                 continue;
             }
             $kind = match ($field['tag']) {
-                'img'=>'Image description', 'p'=>'Paragraph', 'li'=>'List item', 'figcaption'=>'Image caption', 'summary'=>'Summary',
+                'img'=>self::valueType($handle) === 'url' ? 'Image URL' : 'Image description', 'p'=>'Paragraph', 'li'=>'List item', 'figcaption'=>'Image caption', 'summary'=>'Summary',
                 'caption'=>'Table caption', 'th'=>'Table header', 'td'=>'Table cell',
                 default=>strtoupper($field['tag']).(str_starts_with($handle,'heading_') ? ' heading' : ' text'),
             };
@@ -256,7 +279,7 @@ final class ContentFields
         $nodes = self::nodes($marked);
         $edits = [];
         $links = self::links($html);
-        $images = self::imageDescriptions($html);
+        $images = self::imageFields($html);
         $runs = self::textRuns($html);
         foreach ($changes as $id => $value) {
             if (isset($runs[$id])) {
@@ -267,6 +290,10 @@ final class ContentFields
             }
             if (isset($images[$id])) {
                 [,[$offset,$length],$insert] = $images[$id];
+                if (isset($images[$id][3])) {
+                    if ($value === null) { [$offset,$length] = $images[$id][3]; }
+                    elseif (!self::validLink($value)) { throw new RuntimeException('Invalid image URL.'); }
+                }
                 $safe = strtr(htmlspecialchars($value ?? '',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'),['{'=>'&#123;','}'=>'&#125;']);
                 $edits[] = [$offset,$length,$insert ? ' alt="'.$safe.'"' : $safe];
                 continue;

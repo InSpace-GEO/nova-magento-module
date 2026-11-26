@@ -80,7 +80,7 @@ try {
     checked(count(glob("$dir/templates/*/".$first['template_id']."-*.json")) === 2);
     $elements = ContentFields::discover('<h2>Private heading</h2><h2>Another heading</h2><a href="/private">Private caption</a><img src="/wall.jpg" alt="Wall">');
     $labels = ContentFields::templateLabels($elements);
-    checked(array_values($labels) === ['H2 heading 1','H2 heading 2','Link 1 text','Link 1 URL','Image description 1']);
+    checked(array_values($labels) === ['H2 heading 1','H2 heading 2','Link 1 text','Link 1 URL','Image description 1','Image URL 1']);
     $link = array_search('Link 1 URL',$labels,true);
     $alt = array_search('Image description 1',$labels,true);
     $emailLabels = ContentFields::templateLabels(ContentFields::discover('<a href="mailto:team@example.test?subject=Advice">Contact us</a>'));

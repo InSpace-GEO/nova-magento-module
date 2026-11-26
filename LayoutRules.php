@@ -30,6 +30,10 @@ final class LayoutRules
             return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Leave image description empty on new pages'] : [])
                 + ['image_alt'=>'Image description','custom'=>'Custom purpose'];
         }
+        if (str_starts_with($handle,'image_url_') && ContentFields::valueType($handle) === 'url') {
+            return ['unmapped'=>'Keep existing image URL'] + ($optional ? ['omit'=>'Omit this image URL from new pages'] : [])
+                + ['image_url'=>'Image URL','custom'=>'Custom purpose'];
+        }
         if (ContentFields::valueType($handle) === 'email') {
             return ['unmapped'=>'Keep existing content'] + ($optional ? ['omit'=>'Omit this email destination from new pages'] : [])
                 + ['email'=>'Email address','custom'=>'Custom purpose'];
@@ -181,7 +185,7 @@ final class LayoutRules
                     $instructions = $change['instructions'] ?? '';
                     $supported = is_string($purpose) && (array_key_exists($purpose, self::purposes($handle, $type, $available[$handle]))
                         || ($purpose !== 'omit' && ($next[$handle]['purpose'] ?? null) === $purpose)
-                        || ($operation === 'save' && !str_starts_with($handle,'link_url_') && in_array($purpose, ['content', 'h1', 'title', 'meta_description'], true)));
+                        || ($operation === 'save' && !str_starts_with($handle,'link_url_') && !str_starts_with($handle,'image_url_') && in_array($purpose, ['content', 'h1', 'title', 'meta_description'], true)));
                     if (!$supported ||
                         !is_string($instructions) || mb_strlen($instructions) > 1000) {
                         throw new InvalidArgumentException('Invalid field purpose or instructions.');
