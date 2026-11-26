@@ -1,0 +1,72 @@
+<?php
+
+namespace InSpace\Nova;
+
+use InvalidArgumentException;
+use Magento\Catalog\Api\CategoryRepositoryInterface;
+use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory;
+use Magento\Store\Model\StoreManagerInterface;
+
+class CategoryExamples
+{
+    public function __construct(
+        private CollectionFactory $collections,
+        private CategoryRepositoryInterface $categories,
+        private StoreManagerInterface $stores
+    ) {}
+
+    public function search(int $storeId, string $query): array
+    {
+        $query = trim($query);
+        if (mb_strlen($query) > 200) {
+            throw new InvalidArgumentException('Search by category name or URL key using up to 200 characters.');
+        }
+        $collection = $this->collection($storeId)->addAttributeToSelect('name');
+        if ($query !== '') {
+            $match = '%'.addcslashes($query, "\\\\%_").'%';
+            $collection->addAttributeToFilter([
+                ['attribute'=>'name', 'like'=>$match],
+                ['attribute'=>'url_key', 'like'=>$match]
+            ]);
+        }
+        $collection->addAttributeToSort('name')->addAttributeToSort('entity_id')->setPageSize(51);
+        $items = [];
+        foreach ($collection as $category) {
+            if (count($items) === 50) { return ['categories'=>$items,'more'=>true]; }
+            $items[] = ['id'=>(int)$category->getId(),'name'=>(string)$category->getName()];
+        }
+        return ['categories'=>$items,'more'=>false];
+    }
+
+    public function describe(int $storeId, int $categoryId): array
+    {
+        $category = $this->collection($storeId)->addIdFilter($categoryId)
+            ->addAttributeToSelect(['name','description','meta_title','meta_description','display_mode','landing_page','page_layout'])
+            ->addUrlRewriteToResult()->getFirstItem();
+        if (!$category->getId()) {
+            throw new InvalidArgumentException('Choose an active category from this store view.');
+        }
+        $values = [];
+        foreach (['name','description','meta_title','meta_description'] as $field) {
+            $values[$field] = (string)$category->getData($field);
+        }
+        return [
+            'id'=>$categoryId,'store_id'=>$storeId,'values'=>$values,
+            'request_path'=>(string)$category->getRequestPath(),
+            'display_mode'=>(string)$category->getDisplayMode(),'page_layout'=>(string)$category->getPageLayout(),
+            'landing_block_id'=>(int)$category->getLandingPage() ?: null,
+        ];
+    }
+
+    private function collection(int $storeId)
+    {
+        if ($storeId < 1 || !isset($this->stores->getStores()[$storeId])) {
+            throw new InvalidArgumentException('Choose a storefront store view.');
+        }
+        $store = $this->stores->getStore($storeId);
+        if (!$store->isActive()) { throw new InvalidArgumentException('Choose an active store view.'); }
+        $root = $this->categories->get($store->getRootCategoryId(),$storeId);
+        return $this->collections->create()->setStoreId($storeId)
+            ->addPathsFilter($root->getPath().'/')->addIsActiveFilter();
+    }
+}
