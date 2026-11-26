@@ -4,6 +4,8 @@ Open NOVA field mapping in the CMS admin to configure a layout using an existing
 
 ## NOVA connection and delivery logs
 
+Each posting-service origin and website UUID has its own saved layouts. Switching back restores that connection’s revisions. Rotating a token keeps the same layouts. On upgrade, existing layouts belong to the currently configured connection. Layouts created before a site first connects follow that first connection.
+
 If posting-service rejects delivery discovery with HTTP 401 or 403, **NOVA connection** shows the rejection. Check the website token and its delivery-read permission, then choose **Save connection** to recheck access and resume a waiting notification from its saved cursor.
 
 In **Webhook publication mode**, select **Allow deliveries to publish new CMS pages** to honor explicit publication requests. The posting user needs CMS page save permission. The default accepts draft deliveries only. Public writes require a unique store view and locale, an unused CMS identifier and a URL outside registered storefront routes. Demo URLs still produce disabled review pages.

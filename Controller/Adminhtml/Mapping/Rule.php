@@ -2,7 +2,6 @@
 
 namespace InSpace\Nova\Controller\Adminhtml\Mapping;
 
-use InSpace\Nova\LayoutRules;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Cms\Api\PageRepositoryInterface;
@@ -33,19 +32,19 @@ class Rule extends Action implements HttpPostActionInterface
         }
         $stores = array_map('intval', (array)$page->getStoreId());
         sort($stores);
+        $directory = $this->directories->getPath(DirectoryList::VAR_DIR).'/nova-private';
+        $key = (string)$this->config->get('crypt/key');
+        $scope = [$stores, (int)$page->getId()];
         try {
             if (($input['operation'] ?? '') === 'sync') {
                 if (!$this->_authorization->isAllowed('Magento_Config::config')) { return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']); }
-                $scope = [$stores, (int)$page->getId()];
-                $root = $this->directories->getPath(DirectoryList::VAR_DIR);
-                $projection = LayoutRules::handle($root.'/nova-layouts', $scope, $field,
-                    ['operation'=>'project','name'=>$page->getTitle(),'contentType'=>$input['contentType'] ?? null], $available, true);
+                $projection = \InSpace\Nova\Connection::layout($directory,$key,$scope,$field,
+                    ['operation'=>'project','name'=>$page->getTitle()]+$input,$available);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
                 $projection['example'] = \InSpace\Nova\DraftWriter::captureExample($page);
-                return $response->setData(\InSpace\Nova\Connection::syncLayout($root.'/nova-private', (string)$this->config->get('crypt/key'), $scope, $projection));
+                return $response->setData(\InSpace\Nova\Connection::syncLayout($directory,$key,$scope,$projection));
             }
-            return $response->setData(LayoutRules::handle($this->directories->getPath(DirectoryList::VAR_DIR) . '/nova-layouts',
-                [$stores, (int)$page->getId()], $field, $input, $available, true) + ['contentFields'=>$contentFields]);
+            return $response->setData(\InSpace\Nova\Connection::layout($directory,$key,$scope,$field,$input,$available) + ['contentFields'=>$contentFields]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error' => $error->getMessage()]);
         }
