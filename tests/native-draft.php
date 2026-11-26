@@ -34,6 +34,26 @@ $plan = ['scope'=>[[(int)$store->getId()],(int)$example->getId()],
     'values'=>['title'=>'Review page','meta_description'=>'Mapped SEO',$keys[0]=>'A & B {{test}}'],
     'omit_on_create'=>[$keys[2]]];
 try {
+    $views = [
+        1=>['locale'=>'nl_NL','bases'=>['http://example.test/','https://example.test/']],
+        2=>['locale'=>'nl_NL','bases'=>['http://example.test/be/','https://example.test/be/']],
+    ];
+    $route = 'https://example.test/be/advies';
+    foreach ([$views,array_reverse($views,true)] as $order) {
+        if (DraftWriter::resolveStorePath($route,'nl-nl',[0],$order) !== [2,'advies']
+            || DraftWriter::resolveStorePath('https://example.test/belgie/advies','nl-nl',[0],$order) !== [1,'belgie/advies']) {
+            throw new RuntimeException('A nested storefront path was assigned to the wrong view.');
+        }
+    }
+    $french = $views;
+    $french[2]['locale'] = 'fr_BE';
+    foreach ([[$views,[1]],[$french,[0]],[$views+[3=>$views[2]],[0]]] as [$available,$scope]) {
+        try {
+            DraftWriter::resolveStorePath($route,'nl-nl',$scope,$available);
+            throw new LogicException('Accepted an out-of-scope, conflicting or ambiguous store view.');
+        } catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'unique store view')) { throw $e; } }
+    }
+    echo "Nested store URLs retained their native identifier, locale and layout scope.\n";
     $id = $writer->create($dir,$delivery,$plan,(string)$actor->getId());
     $draft = $pages->getById($id);
     $expected = str_replace(['<h2>'.$fields[0].'</h2>','<h2>'.$fields[2].'</h2>'],

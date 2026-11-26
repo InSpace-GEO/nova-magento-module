@@ -64,20 +64,14 @@ final class DraftWriter
         }
         $url = rtrim((string)($delivery['url'] ?? ''),'/');
         $language = strtolower(str_replace('_','-',(string)($delivery['language'] ?? '')));
-        $matches = [];
+        $views = [];
         foreach ($this->stores->getStores() as $store) {
             $storeId = (int)$store->getId();
-            if (!$store->isActive() || (!in_array(0,$stores,true) && !in_array($storeId,$stores,true))) { continue; }
-            $locale = $this->config->getValue('general/locale/code',ScopeInterface::SCOPE_STORE,$storeId);
-            if ($language !== strtolower(str_replace('_','-',(string)$locale))) { continue; }
-            foreach ([false,true] as $secure) {
-                $base = rtrim($store->getBaseUrl('link',$secure),'/').'/';
-                if (str_starts_with($url,$base)) { $matches[$storeId] = substr($url,strlen($base)); }
-            }
+            if (!$store->isActive()) { continue; }
+            $views[$storeId] = ['locale'=>$this->config->getValue('general/locale/code',ScopeInterface::SCOPE_STORE,$storeId),
+                'bases'=>[$store->getBaseUrl('link',false),$store->getBaseUrl('link',true)]];
         }
-        if (count($matches) !== 1) { throw new RuntimeException('Destination does not identify a unique store view and locale.'); }
-        $storeId = array_key_first($matches);
-        $identifier = $matches[$storeId];
+        [$storeId,$identifier] = self::resolveStorePath($url,$language,$stores,$views);
         if ($publish && $this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
             throw new RuntimeException('This URL belongs to a Magento storefront route.');
         }
@@ -173,6 +167,30 @@ final class DraftWriter
             $active = (bool)$saved->isActive();
             return (string)$saved->getId();
         } finally { flock($lock,LOCK_UN); fclose($lock); }
+    }
+
+    public static function resolveStorePath(string $url,string $language,array $scope,array $views): array
+    {
+        // A more specific storefront path owns its URLs even when that store is outside the layout scope.
+        $longest = 0;
+        $matches = [];
+        foreach ($views as $id=>$view) {
+            foreach ($view['bases'] as $configured) {
+                $base = rtrim($configured,'/').'/';
+                $length = strlen($base);
+                if ($length < $longest || !str_starts_with($url.'/',$base)) { continue; }
+                if ($length > $longest) {
+                    $longest = $length;
+                    $matches = [];
+                }
+                if (!in_array(0,$scope,true) && !in_array($id,$scope,true)) { continue; }
+                if ($language !== strtolower(str_replace('_','-',(string)$view['locale']))) { continue; }
+                $matches[$id] = substr($url,$length);
+            }
+        }
+        if (count($matches) !== 1) { throw new RuntimeException('Destination does not identify a unique store view and locale.'); }
+        $id = array_key_first($matches);
+        return [$id,$matches[$id]];
     }
 
     private static function samples(string $html,array $targets): array
