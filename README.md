@@ -50,7 +50,9 @@ Use `docker compose stop` and `docker compose start` for an existing installatio
 
 ## Delivery compatibility
 
-This development version supports layout mapping and a same-origin design preview. The preview selects a unique storefront heading. SEO and ambiguous fields use the field list. Run `docker compose exec -T web sh /extension/dev/sync-module.sh` after editing the module. Supported mappings synchronize to posting-service and keep their confirmed revisions. Automatic delivery execution, multilingual writes, rich or repeated content, media imports and automated delivery processing still need implementation and integration tests. The exception scenarios in [WordPress parity](docs/wordpress-parity.md) are acceptance criteria.
+The mapping editor identifies supported storefront elements by their role and position, such as **H2 heading 1** and **Link 2 URL**. The editor includes the example copy beside each label and highlights unique matches. SEO and ambiguous fields can be selected from the field list. Synchronizing sends the structural labels to posting-service and retains each confirmed revision for deliveries that already reference it.
+
+A signed ready notification starts discovery and processing of supported CMS page deliveries. Multilingual writes and media imports remain open. Run `docker compose exec -T web sh /extension/dev/sync-module.sh` after editing the local module. The [WordPress parity scenarios](docs/wordpress-parity.md) describe the broader acceptance criteria.
 
 The read-only command `php bin/inspect-deliveries.php` inspects the first page of discovery results using NOVA_SERVICE_URL, NOVA_SITE_ID and NOVA_SITE_TOKEN. It checks the site's identity, discovery identity, strong ETag and attempt header for each fetched snapshot. It outputs delivery identifiers and the cursor. Run `docker compose exec -T web sh /extension/tests/inspect-deliveries.sh` for the local fixture and rejected credential checks.
 

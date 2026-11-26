@@ -586,6 +586,7 @@ function setup(form) {
         label += ' (' + position + '/' + totals.get(item.label) + ')' + (href ? ' · ' + href : '');
       }
       const option = new Option(label, handle);
+      if (item.templateLabel) option.textContent = item.templateLabel + label.slice(label.indexOf(' · '));
       option.dataset.contentNode = 'true';
       field.add(option);
     }

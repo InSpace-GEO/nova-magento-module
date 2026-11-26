@@ -25,6 +25,7 @@ class Rule extends Action implements HttpPostActionInterface
         $page = $this->pages->getById((int)($input['page_id'] ?? 0));
         $field = $input['field'] ?? null;
         $contentFields = \InSpace\Nova\ContentFields::discover((string)$page->getContent());
+        $labels = \InSpace\Nova\ContentFields::templateLabels($contentFields);
         $available = array_fill_keys(['title','content_heading','meta_title','meta_description'], true)
             + array_fill_keys(array_keys($contentFields), true);
         if (($input['operation'] ?? '') === 'read' && is_string($field) && !isset($available[$field])) {
@@ -42,11 +43,12 @@ class Rule extends Action implements HttpPostActionInterface
             if (($input['operation'] ?? '') === 'sync') {
                 if (!$this->_authorization->isAllowed('Magento_Config::config')) { return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']); }
                 $projection = \InSpace\Nova\Connection::layout($directory,$key,$scope,$field,
-                    ['operation'=>'project','name'=>$page->getTitle()]+$input,$available);
+                    ['operation'=>'project','name'=>$page->getTitle()]+$input,$available,$labels);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
                 $projection['example'] = \InSpace\Nova\DraftWriter::captureExample($page);
                 return $response->setData(\InSpace\Nova\Connection::syncLayout($directory,$key,$scope,$projection));
             }
+            foreach ($labels as $handle=>$label) { $contentFields[$handle]['templateLabel'] = $label; }
             return $response->setData(\InSpace\Nova\Connection::layout($directory,$key,$scope,$field,$input,$available) + ['contentFields'=>$contentFields]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error' => $error->getMessage()]);

@@ -78,8 +78,11 @@ try {
     $failure = Connection::handle($dir,$key,[])['failed_deliveries'][0];
     checked($failure['id'] === $item['id'] && $failure['error'] === 'Field "intro" differs from template revision 2 (setting "label").');
     checked(count(glob("$dir/templates/*/".$first['template_id']."-*.json")) === 2);
-    $link = 'link_url_'.str_repeat('b',64);
-    $alt = array_key_first(ContentFields::discover('<img src="/wall.jpg" alt="Wall">'));
+    $elements = ContentFields::discover('<h2>Private heading</h2><h2>Another heading</h2><a href="/private">Private caption</a><img src="/wall.jpg" alt="Wall">');
+    $labels = ContentFields::templateLabels($elements);
+    checked(array_values($labels) === ['H2 heading 1','H2 heading 2','Link 1 text','Link 1 URL','Image description 1']);
+    $link = array_search('Link 1 URL',$labels,true);
+    $alt = array_search('Image description 1',$labels,true);
     $available = ['intro'=>true,$link=>true,$alt=>true];
     LayoutRules::handle("$dir/layouts",$scope,$link,['revision'=>'2','purpose'=>'link_url']+$rules,$available);
     LayoutRules::handle("$dir/layouts",$scope,$alt,['revision'=>'3','purpose'=>'image_alt']+$rules,$available);
@@ -119,6 +122,20 @@ try {
     $urlDelivery['configuration']['revision'] = $changed['template_revision'];
     checked($resolve($urlDelivery)['example']['content'] === 'Changed private example');
     checked(!str_contains(file_get_contents($file),'private example'));
+    $withLabels = LayoutRules::handle("$dir/layouts",$scope,$link,$project,$available,false,$labels);
+    $newProjection['template'] = $withLabels['template'];
+    checked($withLabels['targets'] === $newProjection['targets']);
+    $renamed = Connection::syncLayout($dir,$key,$replacement,$newProjection);
+    checked($renamed['template_revision'] === $changed['template_revision']+1);
+    checked($renamed === Connection::syncLayout($dir,$key,$replacement,$newProjection));
+    checked($resolve($urlDelivery)['values'][$link] === 'https://example.org/test');
+    $urlDelivery['configuration']['revision'] = $renamed['template_revision'];
+    $urlDelivery['configuration']['fields'] = $withLabels['template']['definition']['fields'];
+    checked($resolve($urlDelivery)['values'][$link] === 'https://example.org/test');
+    $urlDelivery['content'][$urlId] = 'invalid url';
+    try { $resolve($urlDelivery); throw new LogicException('Malformed link accepted'); }
+    catch (RuntimeException $e) { checked(str_contains($e->getMessage(),'Invalid value for "Link 1 URL"')); }
+    checked(!str_contains(file_get_contents($file),'Private caption'));
     $state = json_decode(file_get_contents($file),true);
     $state['template']['revision']++;
     file_put_contents($file,json_encode($state));

@@ -169,6 +169,28 @@ final class ContentFields
         return $fields + array_map(static fn ($item) => $item[0], self::links($html) + self::imageDescriptions($html) + self::textRuns($html));
     }
 
+    /** Name mapped regions without sending storefront copy, hrefs or asset paths. */
+    public static function templateLabels(array $fields): array
+    {
+        $labels = $counts = $links = [];
+        foreach ($fields as $handle=>$field) {
+            if (str_starts_with($handle,'link_')) {
+                $node = substr($handle,-64);
+                $links[$node] ??= count($links)+1;
+                $labels[$handle] = 'Link '.$links[$node].(str_starts_with($handle,'link_url_') ? ' URL' : ' text');
+                continue;
+            }
+            $kind = match ($field['tag']) {
+                'img'=>'Image description', 'p'=>'Paragraph', 'li'=>'List item', 'summary'=>'Summary',
+                default=>strtoupper($field['tag']).(str_starts_with($handle,'heading_') ? ' heading' : ' text'),
+            };
+            if (!empty($field['run'])) { $kind .= ' fragment'; }
+            $counts[$kind] = ($counts[$kind] ?? 0)+1;
+            $labels[$handle] = $kind.' '.$counts[$kind];
+        }
+        return $labels;
+    }
+
     /** Deleting an earlier sibling during creation can change the XPath of a mapped element. */
     public static function createdTargets(string $html, array $changes): array
     {
