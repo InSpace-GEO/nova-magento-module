@@ -39,12 +39,18 @@ class Rule extends Action implements HttpPostActionInterface
         $directory = $this->directories->getPath(DirectoryList::VAR_DIR).'/nova-private';
         $key = (string)$this->config->get('crypt/key');
         $scope = [$stores, (int)$page->getId()];
+        $pageLayout = \InSpace\Nova\DraftWriter::layoutIdentity($page);
+        $lookupLayout = function (int $id) use ($page,$pageLayout): ?string {
+            if ($id === (int)$page->getId()) { return $pageLayout; }
+            try { return \InSpace\Nova\DraftWriter::layoutIdentity($this->pages->getById($id)); }
+            catch (\Magento\Framework\Exception\NoSuchEntityException) { return null; }
+        };
         try {
             $route = $this->writer->pageRoute($page);
             if (($input['operation'] ?? '') === 'sync') {
                 if (!$this->_authorization->isAllowed('Magento_Config::config')) { return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']); }
                 $projection = \InSpace\Nova\Connection::layout($directory,$key,$scope,$field,
-                    ['operation'=>'project','name'=>$page->getTitle()]+$input,$available,$labels);
+                    ['operation'=>'project','name'=>$page->getTitle()]+$input,$available,$labels,$pageLayout,$lookupLayout);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
                 $projection['example'] = \InSpace\Nova\DraftWriter::captureExample($page);
                 if (isset($input['syncPrefix'])) {
@@ -54,7 +60,7 @@ class Rule extends Action implements HttpPostActionInterface
                 return $response->setData(\InSpace\Nova\Connection::syncLayout($directory,$key,$scope,$projection));
             }
             foreach ($labels as $handle=>$label) { $contentFields[$handle]['templateLabel'] = $label; }
-            return $response->setData(\InSpace\Nova\Connection::layout($directory,$key,$scope,$field,$input,$available) + ['contentFields'=>$contentFields,'pagePrefix'=>$route['path_prefix'] ?? null]);
+            return $response->setData(\InSpace\Nova\Connection::layout($directory,$key,$scope,$field,$input,$available,$labels,$pageLayout,$lookupLayout) + ['contentFields'=>$contentFields,'pagePrefix'=>$route['path_prefix'] ?? null]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error' => $error->getMessage()]);
         }

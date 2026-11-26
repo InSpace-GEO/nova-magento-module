@@ -104,6 +104,24 @@ try {
     check($design($sourceA,['revision'=>'1']+$save)['conflict'] === true,'Stale example overwrote replacement.');
     check($design(['other-design','example-a'],$read)['revision'] === 0,'Rules leaked to another destination.');
     check($design($scope,$read)['revision'] === LayoutRules::handle($dir,$scope,'heading',$read)['revision'],'Legacy example history lost.');
+    $stores = [72];
+    $lookup = fn ($id) => $id === 301 ? '1column' : null;
+    $rulesForPage = function ($id,$layout,$request) use ($dir,$stores,$lookup,$read) {
+        $run = fn ($input) => LayoutRules::handle($dir,[$stores,$id],'heading',$input,null,true,[],$layout,$lookup);
+        return $run($request + ['designKey'=>$run($read)['designKey']]);
+    };
+    $rulesForPage(301,null,$save);
+    $originalBinding = $rulesForPage(301,null,['operation'=>'project','name'=>'Original']+$read)['design'];
+    check($rulesForPage(303,'2columns-left',$read)['revision'] === 0,'Other layout inherited the old template.');
+    check($rulesForPage(302,'1column',$read)['rule']['purpose'] === 'h1','Sibling on original layout lost saved rules.');
+    check($rulesForPage(301,'1column',['operation'=>'project','name'=>'Original']+$read)['design'] === $originalBinding,'Original remote binding changed.');
+    try {
+        $rulesForPage(303,'2columns-left',['designKey'=>$rulesForPage(302,'1column',$read)['designKey']]+$save);
+        throw new LogicException('Stale page layout accepted.');
+    } catch (InvalidArgumentException $error) { check(str_contains($error->getMessage(),'page layout changed'),'Wrong conflict.'); }
+    $rulesForPage(303,'2columns-left',['purpose'=>'cta']+$save);
+    check($rulesForPage(304,'2columns-left',$read)['rule']['purpose'] === 'cta','Two-column examples must share rules.');
+    check($rulesForPage(301,'1column',$read)['rule']['purpose'] === 'h1','Saving a second layout overwrote the original.');
     echo "Layout revision, missing-field repair and projection checks passed\n";
 } finally {
     foreach (glob($dir . '/*') as $scopeDirectory) {

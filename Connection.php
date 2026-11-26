@@ -21,9 +21,9 @@ final class Connection
         return self::transact($directory, $key, $input);
     }
 
-    public static function layout(string $directory,string $key,array $scope,string $field,array $request,array $available,array $labels = []): array
+    public static function layout(string $directory,string $key,array $scope,string $field,array $request,array $available,array $labels = [],?string $pageLayout = null,?callable $lookupLayout = null): array
     {
-        return self::transact($directory,$key,['operation'=>'layout'] + compact('scope','field','request','available','labels'));
+        return self::transact($directory,$key,['operation'=>'layout'] + compact('scope','field','request','available','labels','pageLayout','lookupLayout'));
     }
 
     private static function layoutOwner(string $origin,string $site): string
@@ -103,7 +103,7 @@ final class Connection
                 }
                 $layouts = dirname($directory).'/nova-layouts';
                 if (($state['legacy_layout_owner'] ?? $owner) !== $owner) { $layouts .= '/connections/'.$owner; }
-                return LayoutRules::handle($layouts,$input['scope'],$input['field'],$request,$input['available'],true,$input['labels'])
+                return LayoutRules::handle($layouts,$input['scope'],$input['field'],$request,$input['available'],true,$input['labels'],$input['pageLayout'],$input['lookupLayout'])
                     + ['layoutOwner'=>$owner];
             }
             $resumeDiscovery = false;

@@ -19,6 +19,11 @@ if (rtrim($store->getBaseUrl('web',false),'/') !== 'http://127.0.0.1:18753') { t
 $pages = $services->get(PageRepositoryInterface::class);
 $example = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier','demo-boswand')->getFirstItem();
 $example = $pages->getById($example->getId());
+$layoutSample = clone $example;
+$layoutSample->setTitle('Other title')->setContent('<h2>Other content</h2>');
+if (DraftWriter::layoutIdentity($layoutSample) !== DraftWriter::layoutIdentity($example)) { throw new RuntimeException('Editorial copy split the design.'); }
+$layoutSample->setData('layout_update_selected','local_alternate_design');
+if (DraftWriter::layoutIdentity($layoutSample) === DraftWriter::layoutIdentity($example)) { throw new RuntimeException('Custom layout override lost.'); }
 $actor = $services->get(UserFactory::class)->create()->loadByUsername('editor');
 $writer = $services->get(DraftWriter::class);
 $slug = 'nova-test-'.bin2hex(random_bytes(8));

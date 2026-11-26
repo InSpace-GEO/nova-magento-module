@@ -22,7 +22,7 @@ Select a storefront image or its **Image description** field to map NOVA alt tex
 
 Sync captures the example CMS page’s content, metadata and page design settings in the site's private revision storage. Editing or deleting the example later leaves that revision usable. Sync again to capture edits for future deliveries. Revisions created before this feature continue to use their live example.
 
-New layouts share their field rules across examples of the same destination and NOVA content type. When you choose another example in step 2, saving asks you to confirm the change. Syncing that revision keeps the posting-service template ID. Deliveries for an earlier revision still refer to its original example. Layouts saved before this change keep their example-specific history.
+CMS pages share field rules when their store assignment, NOVA content type, Magento page layout and custom layout settings match. Selecting another example of that design in step 2 asks for confirmation when you save. Syncing the revision keeps its posting-service template ID. Existing shared rules stay with the design of their saved example. Deliveries for an earlier revision still refer to its original example. Layouts saved before this change keep their example-specific history.
 
 The editor follows the WordPress plugin’s static-layout workflow. Choose the NOVA content type and native destination, choose an example, then configure its content rules. Select a field from the list or click a uniquely identified field on the page. The preview displays the existing page and outlines the selected field. Posting-service performs content adaptation.
 

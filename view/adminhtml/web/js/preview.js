@@ -466,6 +466,7 @@ function setupRules(form) {
       }
       data.set('revision', String(previous.revision));
       data.set('layoutOwner',previous.layoutOwner);
+      data.set('designKey',previous.designKey);
       if (previous.differentExample) {
         if (!window.confirm('Use this example for the saved design? Existing field rules and earlier revisions will be kept.')) return;
         data.set('replaceExample','1');
@@ -507,6 +508,7 @@ function setupRules(form) {
       }
       if (seq !== ticket && operation === 'read') return;
       next.layoutOwner = result.layoutOwner;
+      next.designKey = result.designKey;
       next.pagePrefix = result.pagePrefix;
       if (active === identity && owner !== result.layoutOwner) {
         if (operation === 'reload') edits.delete(identity);
@@ -563,6 +565,7 @@ function setupRules(form) {
     if (prefix) data.set('syncPrefix',prefix);
     data.set('revision',String(model.revision));
     data.set('layoutOwner',model.layoutOwner);
+    data.set('designKey',model.designKey);
     data.set('contentType',type.value);
     if (form.dataset.ruleAction) data.set('action',form.dataset.ruleAction);
     sync.disabled = pathSync.disabled = true;

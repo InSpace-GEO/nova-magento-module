@@ -103,8 +103,34 @@ final class LayoutRules
         return ['revision'=>$layout['revision'], 'template'=>$template, 'targets'=>$targets, 'omissions'=>$omissions];
     }
 
+    /** Pin the original shared template to its saved example's native layout on upgrade. */
+    private static function ownsLegacyDesign(string $directory,string $pageLayout,?callable $lookupLayout): bool
+    {
+        $binding = $directory.'/page-layout.json';
+        if (!is_file($binding)) {
+            $versions = glob($directory.'/revision-*.json');
+            if (!$versions || !$lookupLayout) { return false; }
+            sort($versions,SORT_STRING);
+            $saved = json_decode(file_get_contents(end($versions)),true,64,JSON_THROW_ON_ERROR);
+            $source = $saved['source'] ?? [];
+            $id = end($source);
+            $original = is_int($id) ? $lookupLayout($id) : null;
+            // A deleted example can still be replaced through the existing confirmation flow.
+            if ($original === null) { return true; }
+            // Connection::layout serializes this migration with all editor saves.
+            $temp = tempnam($directory,'layout-');
+            try {
+                $bytes = json_encode($original,JSON_THROW_ON_ERROR);
+                if (!$temp || file_put_contents($temp,$bytes) !== strlen($bytes) || !rename($temp,$binding)) {
+                    throw new RuntimeException('Cannot retain the original Magento page layout.');
+                }
+            } finally { if ($temp && is_file($temp)) { unlink($temp); } }
+        }
+        return json_decode(file_get_contents($binding),true,4,JSON_THROW_ON_ERROR) === $pageLayout;
+    }
+
     /** A scope is a native design and locale/store binding supplied by the CMS. */
-    public static function handle(string $directory, array $scope, string $field, array $input, ?array $available = null, bool $shareDesign = false, array $labels = []): array
+    public static function handle(string $directory, array $scope, string $field, array $input, ?array $available = null, bool $shareDesign = false, array $labels = [], ?string $pageLayout = null, ?callable $lookupLayout = null): array
     {
         $available ??= [$field => true];
         $type = $input['contentType'] ?? null;
@@ -116,6 +142,14 @@ final class LayoutRules
         // Existing example-specific histories and their remote template IDs retain their original ownership.
         if ($shareDesign && !glob($legacy.'/revision-*.json')) {
             $design = ['destination', ...array_slice($scope,0,-1)];
+            $shared = $directory.'/'.hash('sha256',json_encode([$design,$type],JSON_THROW_ON_ERROR));
+            if ($pageLayout !== null) {
+                $nativeDesign = [...$design,['page_layout'=>$pageLayout]];
+                $native = $directory.'/'.hash('sha256',json_encode([$nativeDesign,$type],JSON_THROW_ON_ERROR));
+                if (glob($native.'/revision-*.json') || !self::ownsLegacyDesign($shared,$pageLayout,$lookupLayout)) {
+                    $design = $nativeDesign;
+                }
+            }
             $directory .= '/'.hash('sha256',json_encode([$design,$type],JSON_THROW_ON_ERROR));
         } else {
             $directory = $legacy;
@@ -136,6 +170,10 @@ final class LayoutRules
             $layout = $versions ? json_decode(file_get_contents(end($versions)), true, 64, JSON_THROW_ON_ERROR)
                 : ['revision' => 0, 'fields' => []];
             $operation = $input['operation'] ?? '';
+            $designKey = hash('sha256',json_encode([$design ?? $scope,$type,$pageLayout],JSON_THROW_ON_ERROR));
+            if ($pageLayout !== null && in_array($operation,['save','saveLayout','project'],true) && ($input['designKey'] ?? '') !== $designKey) {
+                throw new InvalidArgumentException('The Magento page layout changed. Reload the layout before continuing.');
+            }
             $switchExample = $design !== null && isset($layout['source']) && $layout['source'] !== $scope;
             if ($operation === 'project') {
                 if ($switchExample) { throw new InvalidArgumentException('Save this example as the design before synchronizing.'); }
@@ -225,7 +263,7 @@ final class LayoutRules
             } elseif (($input['operation'] ?? '') !== 'read') {
                 throw new InvalidArgumentException('Unknown layout operation.');
             }
-            return ['differentExample'=>$switchExample && $layout['source'] !== $scope, 'revision' => $layout['revision'], 'rule' => $layout['fields'][$field] ?? null, 'mappedFields' => array_keys(array_filter($layout['fields'], fn ($rule) => $rule['purpose'] !== 'omit')),
+            return ['designKey'=>$designKey,'differentExample'=>$switchExample && $layout['source'] !== $scope, 'revision' => $layout['revision'], 'rule' => $layout['fields'][$field] ?? null, 'mappedFields' => array_keys(array_filter($layout['fields'], fn ($rule) => $rule['purpose'] !== 'omit')),
                 'omittedFields' => array_keys(array_filter($layout['fields'], fn ($rule) => $rule['purpose'] === 'omit')),
                 'requiredFields' => array_keys(array_filter($available,fn ($optional) => !$optional)),
                 'fields' => $layout['fields'], 'purposes' => array_combine(array_keys($available),

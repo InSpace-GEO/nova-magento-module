@@ -13,12 +13,26 @@ use RuntimeException;
 
 final class DraftWriter
 {
+    private const LAYOUT_OVERRIDES = ['layout_update_xml','custom_theme','custom_root_template','custom_layout_update_xml',
+        'custom_theme_from','custom_theme_to','layout_update_selected'];
+
+    /** Content and SEO values vary between examples that use the same Magento design. */
+    public static function layoutIdentity(\Magento\Cms\Api\Data\PageInterface $page): string
+    {
+        $layout = (string)$page->getPageLayout();
+        $overrides = [];
+        foreach (self::LAYOUT_OVERRIDES as $field) {
+            $value = (string)$page->getData($field);
+            if ($value !== '') { $overrides[$field] = $value; }
+        }
+        return $overrides ? json_encode([$layout,$overrides],JSON_THROW_ON_ERROR) : $layout;
+    }
+
     /** Only the fields copied to new CMS pages belong to a synchronized design. */
     public static function captureExample(\Magento\Cms\Api\Data\PageInterface $page): array
     {
         $fields = [];
-        foreach (['title','content_heading','content','meta_title','meta_keywords','meta_description','page_layout','layout_update_xml',
-            'custom_theme','custom_root_template','custom_layout_update_xml','custom_theme_from','custom_theme_to','layout_update_selected'] as $field) {
+        foreach (['title','content_heading','content','meta_title','meta_keywords','meta_description','page_layout',...self::LAYOUT_OVERRIDES] as $field) {
             $fields[$field] = $page->getData($field);
         }
         return $fields;
