@@ -27,6 +27,16 @@ mapping.raise_for_status()
 assert 'data-rule-url=' in mapping.text and 'nova-service-example' in mapping.text
 assert 'name="value"' not in mapping.text and 'data-version=' not in mapping.text
 assert '/nova/mapping/draft/' not in mapping.text
+search_url = html.unescape(re.search(r'data-example-search data-url="([^"]+)"', mapping.text)[1])
+for query in ("wandadvies/kleur", "Een wandkleur kiezen", "%", "_"):
+    response = session.post(search_url, data={"form_key": form_key(mapping), "query": query}, timeout=30)
+    response.raise_for_status()
+    pages = response.json()["pages"]
+    if query in ("%", "_"):
+        assert all(query in page["identifier"] or query in page["title"] for page in pages)
+    else:
+        match = next(page for page in pages if page["identifier"] == "wandadvies/kleur-kiezen")
+        assert match["stores"] and match["heading"] == "Een wandkleur kiezen"
 public = session.get(base + "/nova-service-example", timeout=30)
 public.raise_for_status()
 assert "Example service description." in public.text

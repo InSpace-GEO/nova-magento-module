@@ -15,7 +15,8 @@ class Mapping extends Template
 
     public function getPages()
     {
-        return $this->pages->create()->addFieldToFilter('is_active', 1);
+        return $this->pages->create()->addFieldToSelect(['page_id','title','identifier','content_heading'])
+            ->addFieldToFilter('is_active', 1)->setOrder('page_id','ASC')->setPageSize(100);
     }
 
     public function readyUrl(): string

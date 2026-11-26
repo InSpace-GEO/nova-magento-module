@@ -109,6 +109,54 @@ function setupConnection(shell) {
   refreshLog.addEventListener('click', () => request('read'));
 }
 
+function setupExampleSearch(form) {
+  const entry = form.elements.page_id;
+  const search = form.querySelector('[data-example-search]');
+  const input = search.querySelector('input');
+  const status = search.querySelector('[role=status]');
+  const initial = Array.from(entry.options);
+  let revision = 0;
+  function display(options) {
+    const selected = entry.selectedOptions[0];
+    const value = entry.value;
+    entry.replaceChildren(initial[0],...options);
+    if (value && !Array.from(entry.options).some(option => option.value === value)) entry.add(selected);
+    entry.value = value;
+  }
+  input.addEventListener('input',() => {
+    revision++;
+    status.textContent = '';
+    if (!input.value.trim()) display(initial.slice(1));
+  });
+  async function findPages() {
+    const query = input.value.trim();
+    if (!query) { display(initial.slice(1)); return; }
+    const ticket = ++revision;
+    const data = new FormData();
+    data.set('form_key',form.elements.form_key.value);
+    data.set('query',query);
+    status.textContent = 'Searching…';
+    try {
+      const response = await fetch(search.dataset.url,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest'}});
+      if (!response.ok) throw Error();
+      const {pages,more} = await response.json();
+      if (ticket !== revision) return;
+      display(pages.map(page => {
+        const option = new Option(page.title+' ('+page.identifier+')',String(page.id));
+        Object.assign(option.dataset,{identifier:page.identifier,heading:page.heading,stores:page.stores.join(',')});
+        return option;
+      }));
+      status.textContent = more ? 'Showing the first 50 matches. Refine your search to see more.' :
+        pages.length ? 'Matches are available in Example CMS page.' : 'No matching pages.';
+      if (pages.length) entry.focus();
+    } catch {
+      if (ticket === revision) status.textContent = 'Could not search pages. Please retry.';
+    }
+  }
+  search.querySelector('button').addEventListener('click',findPages);
+  input.addEventListener('keydown',event => { if (event.key === 'Enter') { event.preventDefault(); findPages(); } });
+}
+
 function setupWizard(shell) {
   setupConnection(shell);
   const destination = shell.querySelector('[data-destination]');
@@ -157,6 +205,7 @@ function setupWizard(shell) {
     });
     choices.append(choice);
     if (!form) continue;
+    setupExampleSearch(form);
     const controls = form.querySelector('.nova-controls');
     if (!controls.querySelector('[data-next]')) {
       const next = document.createElement('button');

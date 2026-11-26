@@ -53,6 +53,11 @@
         <option value="<?= (int) $page->getId() ?>" data-stores="<?= $escaper->escapeHtmlAttr(implode(',',array_map('intval',(array)$page->getStoreId()))) ?>" data-identifier="<?= $escaper->escapeHtmlAttr((string)$page->getIdentifier()) ?>" data-heading="<?= $escaper->escapeHtmlAttr((string)$page->getContentHeading()) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
       <?php endforeach ?>
     </select></label>
+    <div class="nova-example-picker" data-example-search data-url="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/examples')) ?>">
+      <label>Find a page by title or identifier<input type="search" maxlength="200"></label>
+      <button type="button" class="nova-button">Search pages</button>
+      <p class="nova-help" role="status" aria-live="polite"></p>
+    </div>
     <label data-preview-store hidden>Preview store view<select aria-label="Preview store view">
       <?php foreach ($block->previewStores() as $id=>$view): ?>
         <option value="<?= (int)$id ?>" data-base="<?= $escaper->escapeUrl($view['base']) ?>" data-code="<?= $escaper->escapeHtmlAttr($view['code']) ?>" data-default="<?= (int)$view['default'] ?>"><?= $escaper->escapeHtml($view['name']) ?></option>
