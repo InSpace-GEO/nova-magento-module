@@ -116,5 +116,4 @@
 
 .nova-publishing-app[data-step="3"] .nova-category-picker,
 .nova-publishing-app[data-step="2"] .nova-category-field,
-.nova-editor [data-category-examples] [data-sync-layout],
 .nova-editor [data-category-examples] [data-sync-path] { display:none; }

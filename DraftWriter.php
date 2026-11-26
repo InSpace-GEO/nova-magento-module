@@ -46,6 +46,7 @@ final class DraftWriter
         private UrlFinderInterface $rewrites,
         private UserFactory $users,
         private AclBuilder $acl,
+        private CategoryDraftWriter $categoryDrafts,
         private \Magento\Framework\App\Route\ConfigInterface $routes
     ) {}
 
@@ -86,10 +87,29 @@ final class DraftWriter
             || isset($delivery['url_family']) || (!$publish && $intent !== 'draft')) {
             throw new RuntimeException('Delivery requires a different publication policy.');
         }
+        $catalog = ($plan['scope'][0] ?? null) === 'catalog_category';
         $actor = $this->users->create()->load($actorId);
         if (!$actor->getId() || !$actor->getIsActive() || !$actor->getRole()->getId()
-            || !$this->acl->getAcl()->isAllowed($actor->getRole()->getId(),'Magento_Cms::save')) {
-            throw new RuntimeException('The posting user cannot save CMS pages.');
+            || !$this->acl->getAcl()->isAllowed($actor->getRole()->getId(),$catalog ? 'Magento_Catalog::categories' : 'Magento_Cms::save')) {
+            throw new RuntimeException($catalog ? 'The posting user cannot save categories.' : 'The posting user cannot save CMS pages.');
+        }
+        $url = rtrim((string)($delivery['url'] ?? ''),'/');
+        $language = strtolower(str_replace('_','-',(string)($delivery['language'] ?? '')));
+        $views = [];
+        foreach ($this->stores->getStores() as $store) {
+            $storeId = (int)$store->getId();
+            if (!$store->isActive()) { continue; }
+            $views[$storeId] = ['locale'=>$this->config->getValue('general/locale/code',ScopeInterface::SCOPE_STORE,$storeId),
+                'bases'=>[$store->getBaseUrl('link',false),$store->getBaseUrl('link',true)]];
+        }
+        if ($catalog) {
+            if ($intent !== 'draft') { throw new RuntimeException('Native category deliveries currently require draft publication.'); }
+            [$storeId,$identifier] = self::resolveStorePath($url,$language,[$plan['scope'][1]],$views);
+            if ($this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
+                throw new RuntimeException('This URL belongs to a Magento storefront route.');
+            }
+            $active = false;
+            return $this->categoryDrafts->create($directory,$delivery,$plan,$storeId,$identifier);
         }
         [$scope,$exampleId] = $plan['scope'];
         $stores = $scope;
@@ -101,15 +121,6 @@ final class DraftWriter
             sort($assigned);
             if (!$example->isActive() || $assigned !== $scope) { throw new RuntimeException('Example page or store assignment changed.'); }
             $design = self::captureExample($example);
-        }
-        $url = rtrim((string)($delivery['url'] ?? ''),'/');
-        $language = strtolower(str_replace('_','-',(string)($delivery['language'] ?? '')));
-        $views = [];
-        foreach ($this->stores->getStores() as $store) {
-            $storeId = (int)$store->getId();
-            if (!$store->isActive()) { continue; }
-            $views[$storeId] = ['locale'=>$this->config->getValue('general/locale/code',ScopeInterface::SCOPE_STORE,$storeId),
-                'bases'=>[$store->getBaseUrl('link',false),$store->getBaseUrl('link',true)]];
         }
         [$storeId,$identifier] = self::resolveStorePath($url,$language,$stores,$views);
         if ($publish && $this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
@@ -288,7 +299,7 @@ final class DraftWriter
         return $saved;
     }
 
-    private function record(string $file, array $record): void
+    public static function record(string $file, array $record): void
     {
         $tmp = tempnam(dirname($file),'draft-');
         try {

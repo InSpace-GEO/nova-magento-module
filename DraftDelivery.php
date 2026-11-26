@@ -47,11 +47,12 @@ final class DraftDelivery
                 $id = $writer->create($directory.'/drafts',$snapshot,$plan,$actor,true,$allowPublish,$allowPublish && ($connection['allow_live_updates'] ?? false),$active);
                 $url = rtrim($snapshot['url'],'/');
                 $at = gmdate('Y-m-d\TH:i:s\Z');
+                $nativeType = ($plan['scope'][0] ?? null) === 'catalog_category' ? 'category' : 'cms_page';
                 $job['draft_id'] = $id;
                 $job['event'] = $identity + ['event_id'=>Uuid::uuid4()->toString(),'kind'=>'publication_succeeded',
-                    'published_at'=>$at,'publication_ref'=>'magento:cms_page:'.$id,
+                    'published_at'=>$at,'publication_ref'=>'magento:'.$nativeType.':'.$id,
                     'publication'=>['url'=>$url,'url_status'=>$active ? 'final' : 'provisional','cms_status'=>$active ? 'enabled' : 'disabled','observed_at'=>$at,
-                        'native'=>['system'=>'magento','type'=>'cms_page','id'=>$id]]];
+                        'native'=>['system'=>'magento','type'=>$nativeType,'id'=>$id]]];
             } catch (DestinationOccupied $error) {
                 $job['event'] = $identity + ['event_id'=>Uuid::uuid4()->toString(),'kind'=>'publication_failed','reason'=>'destination_url_occupied'];
             }

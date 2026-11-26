@@ -51,7 +51,7 @@ class CategoryExamples
             $values[$field] = (string)$category->getData($field);
         }
         return [
-            'id'=>$categoryId,'store_id'=>$storeId,'values'=>$values,
+            'id'=>$categoryId,'store_id'=>$storeId,'parent_id'=>(int)$category->getParentId(),'values'=>$values,
             'request_path'=>(string)$category->getRequestPath(),
             'display_mode'=>(string)$category->getDisplayMode(),'page_layout'=>(string)$category->getPageLayout(),
             'landing_block_id'=>(int)$category->getLandingPage() ?: null,

@@ -31,3 +31,41 @@ try {
     throw new LogicException('The store root appeared as an editable category.');
 } catch (InvalidArgumentException $expected) {}
 echo "Store-scoped category lookup, native paths, SEO and shared block ownership passed.\n";
+
+$actor = $services->get(\Magento\User\Model\UserFactory::class)->create()->loadByUsername('editor');
+$slug = 'nova-category-test-'.bin2hex(random_bytes(8));
+$base = rtrim($store->getBaseUrl('link',false),'/');
+$scope = ['catalog_category',$id,$example['page_layout'],$example['display_mode'],$example['landing_block_id'],$example['id']];
+$plan = ['scope'=>$scope,'example'=>$example,'values'=>['name'=>'Seizoensadvies','description'=>'Lees A & B'],
+    'omit_on_create'=>['meta_description']];
+$delivery = ['id'=>'00000000-0000-4000-8000-000000000001','site_id'=>'00000000-0000-4000-8000-000000000002',
+    'client_id'=>'11','domain_id'=>'12','url_id'=>'13','content_item_id'=>'14','content_item_version_id'=>'15',
+    'source_sha256'=>str_repeat('a',64),'version_number'=>1,'language'=>'en-US','url'=>$base.'/'.$slug.'.html','publication_status'=>'draft'];
+$writer = $services->get(\InSpace\Nova\DraftWriter::class);
+$directory = sys_get_temp_dir().'/'.$slug;
+$categoryId = $writer->create($directory,$delivery,$plan,(string)$actor->getId());
+$repository = $services->get(\Magento\Catalog\Api\CategoryRepositoryInterface::class);
+try {
+    $draft = $repository->get($categoryId,$id);
+    if ($draft->getIsActive() || $draft->getName() !== 'Seizoensadvies' || $draft->getDescription() !== 'Lees A &amp; B'
+        || (string)$draft->getMetaDescription() !== '' || $draft->getMetaTitle() !== $example['values']['meta_title']
+        || (int)$draft->getLandingPage() !== $example['landing_block_id'] || $draft->getPageLayout() !== '1column'
+        || $categoryId !== $writer->create($directory,$delivery,$plan,(string)$actor->getId())) {
+        throw new RuntimeException('Category draft, omitted field, layout or replay mismatch.');
+    }
+    $headers = get_headers('http://127.0.0.1'.parse_url($delivery['url'],PHP_URL_PATH),false,
+        stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
+    if (!preg_match('/^HTTP\/\S+ 404\b/',$headers[0] ?? '')) { throw new RuntimeException('Anonymous storefront exposed the inactive category.'); }
+    try {
+        $writer->create($directory,['url'=>$base.'/demo-etalagegids.html']+$delivery,$plan,(string)$actor->getId());
+        throw new LogicException('Accepted the existing category.');
+    } catch (\InSpace\Nova\DestinationOccupied $expected) {}
+    echo "Inactive native category, field mapping, omission, layout, replay and collision checks passed.\n";
+} finally {
+    $cleanup = $repository->get($categoryId,0);
+    if (!$cleanup->getIsActive() && $cleanup->getUrlKey() === $slug) {
+        $registry = $services->get(\Magento\Framework\Registry::class);
+        $registry->register('isSecureArea',true,true);
+        $repository->delete($cleanup);
+    }
+}
