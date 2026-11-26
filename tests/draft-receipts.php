@@ -117,7 +117,7 @@ try {
         throw new RuntimeException('Incorrect receipt identity, order or native evidence.');
     }
     echo "Receipt retries replayed both events around one verified native draft.\n";
-    $publish = ['id'=>'00000000-0000-4000-8000-000000000088','url'=>$base.'/wandadvies/'.$slug.'-public','publication_status'=>'publish']+$delivery;
+    $publish = ['id'=>'00000000-0000-4000-8000-000000000088','language'=>'en','url'=>$base.'/wandadvies/'.$slug.'-public','publication_status'=>'publish']+$delivery;
     $publicBytes = json_encode($publish,JSON_THROW_ON_ERROR);
     $publicRun = fn (&$receipt = null) => \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$publicBytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$publicBytes).'"',$writer,true,$receipt);
     $settings = ['operation'=>'save','base_url'=>$origin,'site_id'=>$site,'posting_user_id'=>(string)$actor->getId()];

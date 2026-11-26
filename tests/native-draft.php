@@ -46,6 +46,17 @@ try {
         }
     }
     $french = $views;
+    $regional = $views + [3=>['locale'=>'nl_BE','bases'=>$views[2]['bases']]];
+    if (DraftWriter::resolveStorePath($route,'nl',[0],$views) !== [2,'advies']
+        || DraftWriter::resolveStorePath($route,'nl-be',[0],$regional) !== [3,'advies']) {
+        throw new RuntimeException('Failed to select the unique Dutch storefront.');
+    }
+    foreach ([['nl',$regional],['nl-be',$views],['',$views]] as [$language,$available]) {
+        try {
+            DraftWriter::resolveStorePath($route,$language,[0],$available);
+            throw new LogicException('Accepted an ambiguous or mismatched delivery language.');
+        } catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'unique store view')) { throw $e; } }
+    }
     $french[2]['locale'] = 'fr_BE';
     foreach ([[$views,[1]],[$french,[0]],[$views+[3=>$views[2]],[0]]] as [$available,$scope]) {
         try {

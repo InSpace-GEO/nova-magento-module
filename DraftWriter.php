@@ -208,7 +208,8 @@ final class DraftWriter
                     $matches = [];
                 }
                 if (!in_array(0,$scope,true) && !in_array($id,$scope,true)) { continue; }
-                if ($language !== strtolower(str_replace('_','-',(string)$view['locale']))) { continue; }
+                $locale = strtolower(str_replace('_','-',(string)$view['locale']));
+                if ($language === '' || ($language !== $locale && $language !== explode('-',$locale,2)[0])) { continue; }
                 $matches[$id] = substr($url,$length);
             }
         }
