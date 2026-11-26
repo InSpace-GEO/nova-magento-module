@@ -84,6 +84,33 @@ try {
         throw new RuntimeException('Link draft or source markup mismatch.');
     }
     echo "Link label and URL draft writes, omissions and directive preservation passed\n";
+    $positional = '<p>Remove</p><p>Keep</p><p>Map</p>';
+    $paths = array_keys(ContentFields::discover($positional));
+    $projected = ContentFields::createdTargets($positional,[$paths[0]=>null,$paths[2]=>'First version']);
+    $after = ContentFields::replace($positional,[$paths[0]=>null,$paths[2]=>'First version']);
+    if (ContentFields::replace($after,[$projected[$paths[2]]=>'Second version']) !== '<p>Keep</p><p>Second version</p>') {
+        throw new RuntimeException('Omitting an earlier sibling moved the update to the wrong paragraph.');
+    }
+    $next = ['id'=>'00000000-0000-4000-8000-000000000005','content_item_version_id'=>'102','version_number'=>2,
+        'source_sha256'=>str_repeat('b',64)]+$linkDelivery;
+    $nextPlan = ['values'=>[$url=>'/new-location',$label=>'Updated label',$alts[1]=>'Updated description']]+$linkPlan;
+    $linkDraft->setContent($linkDraft->getContent().'<aside>Keep this</aside>');
+    $pages->save($linkDraft);
+    if ($writer->create($dir,$next,$nextPlan,(string)$actor->getId(),true) !== (string)$linkDraft->getId()) {
+        throw new RuntimeException('Updating rich page content changed the native ID.');
+    }
+    $linkDraft = $pages->getById($linkDraft->getId());
+    $updated = str_replace(['https://example.org/search?a=1&amp;b=2','Find &amp; compare','New &quot;description&quot;'],
+        ['/new-location','Updated label','Updated description'],$expectedLinks).'<aside>Keep this</aside>';
+    if ($linkDraft->getContent() !== $updated) { throw new RuntimeException('A link or alt update changed unrelated source bytes.'); }
+    $linkDraft->setContent(str_replace('Updated label','An editor changed this',$updated));
+    $pages->save($linkDraft);
+    try {
+        $writer->create($dir,['id'=>'00000000-0000-4000-8000-000000000006','version_number'=>3,'content_item_version_id'=>'103']+$next,
+            $nextPlan,(string)$actor->getId(),true);
+        throw new LogicException('Updated a changed native element without review.');
+    } catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'needs review')) { throw $e; } }
+    echo "Mapped links and image descriptions updated in place; omitted siblings and later editor changes were preserved.\n";
     $html = file_get_contents('http://127.0.0.1'.parse_url($delivery['url'],PHP_URL_PATH).'-blank',false,
         stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
     $document = new DOMDocument();

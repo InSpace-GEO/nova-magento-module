@@ -125,6 +125,26 @@ final class ContentFields
         return $fields + array_map(static fn ($item) => $item[0], self::links($html) + self::imageDescriptions($html));
     }
 
+    /** Deleting an earlier sibling during creation can change the XPath of a mapped element. */
+    public static function createdTargets(string $html, array $changes): array
+    {
+        $markers = [];
+        foreach ($changes as $key=>$value) {
+            if ($value === null || $value === '') { continue; }
+            $marker = '/nova-field-'.bin2hex(random_bytes(16));
+            $markers[$marker] = $key;
+            $changes[$key] = $marker;
+        }
+        $targets = [];
+        if ($markers) {
+            foreach (self::discover(self::replace($html,$changes)) as $native=>$field) {
+                $marker = $field['href'] ?? $field['text'];
+                if (isset($markers[$marker])) { $targets[$markers[$marker]] = $native; }
+            }
+        }
+        return $targets;
+    }
+
     /** Patch the original byte spans so unrelated Page Builder markup and directives survive serialization. */
     public static function replace(string $html, array $changes): string
     {

@@ -122,6 +122,37 @@ try {
     try { $writer->create($dir,['url'=>$base.'/customer/account/login']+$publish,$plan,(string)$actor->getId(),true,true); throw new LogicException('Storefront route collision accepted.'); }
     catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'storefront route')) { throw $e; } }
     echo "Published page, anonymous storefront, final receipt, replay and reserved route checks passed.\n";
+    $publicPage->setContent($publicPage->getContent().'<aside>Editor note</aside>')->setMetaTitle('Editor SEO');
+    $pages->save($publicPage);
+    $version = ['id'=>'00000000-0000-4000-8000-000000000089','version_number'=>2,'content_item_version_id'=>'102',
+        'source_sha256'=>str_repeat('c',64),'publication_status'=>'draft','content'=>['heading'=>'Tweede inspectie']]+$publish;
+    $apply = static function (array $version) use ($dir,$key,$origin,$site,$actor,$attempt,$writer) {
+        $bytes = json_encode($version,JSON_THROW_ON_ERROR);
+        return \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$bytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$bytes).'"',$writer,true);
+    };
+    try { $apply($version); throw new LogicException('Existing publication permission allowed a live update.'); }
+    catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'live page updates')) { throw $e; } }
+    \InSpace\Nova\Connection::handle($dir,$key,$settings+['publication_mode'=>'delivery_updates']);
+    if ($apply($version) !== $publicId || $apply($version) !== $publicId) { throw new RuntimeException('Update changed native ID.'); }
+    $current = $pages->getById($publicId);
+    $guest = file_get_contents('http://127.0.0.1'.parse_url($publish['url'],PHP_URL_PATH),false,
+        stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
+    $events = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);
+    if (end($events)['publication']['cms_status'] !== 'enabled' || !$current->isActive()
+        || array_map('intval',(array)$current->getStoreId()) !== [(int)$store->getId()] || $current->getMetaTitle() !== 'Editor SEO'
+        || !str_contains($guest,'<h2>Tweede inspectie</h2>') || !str_contains($guest,'<aside>Editor note</aside>')) {
+        throw new RuntimeException('Updated CMS page failed storefront, receipt, store or editor preservation checks.');
+    }
+    foreach ([['version_number'=>1],['version_number'=>3,'url_id'=>'999']] as $invalid) {
+        try {
+            $apply($invalid+['id'=>'00000000-0000-4000-8000-0000000000'.(isset($invalid['url_id'])?'91':'90'),
+                'content_item_version_id'=>'103']+$version);
+            throw new LogicException('Accepted stale or foreign update.');
+        } catch (RuntimeException $e) {
+            if (!str_contains($e->getMessage(),'reservation') && !str_contains($e->getMessage(),'available update target')) { throw $e; }
+        }
+    }
+    echo "A newer version updated the same enabled page and preserved its store, editor markup and metadata. Stale and foreign versions were rejected.\n";
 } finally {
     $publicPage = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug.'-public')->getFirstItem();
     if ($publicPage->getId() && $publicPage->getIdentifier() === $slug.'-public') { $pages->deleteById($publicPage->getId()); }

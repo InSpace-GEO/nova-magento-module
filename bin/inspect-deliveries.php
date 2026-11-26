@@ -150,10 +150,11 @@ try {
         if ($record) { $record('Snapshot verified', $id); }
         $result = ['delivery_id' => $id, 'version_id' => $snapshot['content_item_version_id']];
         if ($worker || $id === $draftId) {
-            $public = $ready && \InSpace\Nova\PublicationPolicy::resolve($snapshot,'draft') === 'publish';
-            $result[$public ? 'page_id' : 'draft_id'] = ($worker || $report)
+            $nativeId = ($worker || $report)
                 ? \InSpace\Nova\Connection::deliverDraft($directory,$key,$base,$site,$bytes,$actorId,$headers['x-nova-attempt-id'][0],$headers['etag'][0],$services->get(\InSpace\Nova\DraftWriter::class),$ready)
                 : \InSpace\Nova\Connection::createDraft($directory,$key,$base,$site,$snapshot,$actorId,$services->get(\InSpace\Nova\DraftWriter::class));
+            $public = $ready && $services->get(\Magento\Cms\Api\PageRepositoryInterface::class)->getById($nativeId)->isActive();
+            $result[$public ? 'page_id' : 'draft_id'] = $nativeId;
             if ($worker || $report) { $record($public ? 'Published CMS page confirmed' : 'Draft delivery confirmed',$id); }
         }
         if ($planning) {

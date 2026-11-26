@@ -35,7 +35,7 @@ final class DraftWriter
         private \Magento\Framework\App\Route\ConfigInterface $routes
     ) {}
 
-    public function create(string $directory, array $delivery, array $plan, string $actorId, bool $verify = false, bool $allowPublish = false): string
+    public function create(string $directory, array $delivery, array $plan, string $actorId, bool $verify = false, bool $allowPublish = false, bool $allowLiveUpdates = false, ?bool &$active = null): string
     {
         foreach (['client_id','domain_id','url_id','content_item_id','content_item_version_id'] as $key) {
             if (!DeliveryPage::decimalId($delivery[$key] ?? null)) { throw new RuntimeException('Missing delivery source identity.'); }
@@ -108,18 +108,54 @@ final class DraftWriter
         if (!$lock || !flock($lock,LOCK_EX)) { throw new RuntimeException('Cannot lock page destination.'); }
         try {
             $identity = [$delivery['site_id'],$delivery['url_id'],$delivery['id'],$delivery['content_item_version_id'],$delivery['source_sha256']];
+            $owner = [$plan['origin'] ?? null,$delivery['site_id'],$delivery['client_id'],$delivery['domain_id'],$delivery['url_id'],$delivery['content_item_id']];
             if (is_file($file)) {
                 $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
-                if ($record['identity'] !== $identity || empty($record['page_id'])) { throw new RuntimeException('A previous reservation for this URL requires review.'); }
+                if (empty($record['page_id']) || (isset($record['owner']) && $record['owner'] !== $owner)) { throw new RuntimeException('A previous reservation for this URL requires review.'); }
                 $saved = $this->pages->getById($record['page_id']);
+                if ($record['identity'] !== $identity || isset($record['pending'])) {
+                    if (($record['owner'] ?? null) !== $owner || $delivery['version_number'] <= $record['version']
+                        || $identity[3] === $record['identity'][3] || (isset($record['pending']) && $record['pending']['identity'] !== $identity)) {
+                        throw new RuntimeException('The delivery version, URL or store view no longer identifies an available update target.');
+                    }
+                    if ($saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
+                        throw new RuntimeException('The page identifier or store assignment changed.');
+                    }
+                    $rewrite = $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier]);
+                    if ($rewrite && ($rewrite->getEntityType() !== 'cms-page' || (string)$rewrite->getEntityId() !== (string)$saved->getId()
+                        || (int)$rewrite->getRedirectType() !== 0 || $rewrite->getTargetPath() !== 'cms/page/view/page_id/'.$saved->getId())) {
+                        throw new RuntimeException('Another URL rewrite owns the page route.');
+                    }
+                    if ($this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
+                        throw new RuntimeException('This URL belongs to a Magento storefront route.');
+                    }
+                    $state = $saved->isActive() ? 'publish' : 'draft';
+                    $publish = PublicationPolicy::resolve($delivery,$state,$state) === 'publish';
+                    if (($saved->isActive() || $publish) && !$allowLiveUpdates) { throw new RuntimeException('This connection does not allow live page updates.'); }
+                    $saved = $this->update($file,$record,$saved,$identity,$plan,$publish,$design);
+                    $record['identity'] = $identity;
+                    $record['version'] = $delivery['version_number'];
+                    unset($record['pending']);
+                    $finishUpdate = true;
+                } elseif (isset($record['version']) && $record['version'] !== $delivery['version_number']) {
+                    throw new RuntimeException('The retained delivery version changed.');
+                }
+                if (isset($record['verified'])) {
+                    $expected = $record['verified'];
+                    $publish = $record['active'];
+                }
             } else {
                 if ($page->getCollection()->addStoreFilter($storeId)->addFieldToFilter('identifier',$identifier)->getSize()
                     || $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier])) {
                     throw new RuntimeException('The destination URL is already in use.');
                 }
-                $this->record($file,['identity'=>$identity]);
+                $record = ['identity'=>$identity,'owner'=>$owner,'version'=>$delivery['version_number'],
+                    'design'=>hash('sha256',(string)$design['content']),'targets'=>ContentFields::createdTargets((string)$design['content'],$changes)];
+                $this->record($file,$record);
                 $saved = $this->pages->save($page);
-                $this->record($file,['identity'=>$identity,'page_id'=>$saved->getId()]);
+                $record['page_id'] = $saved->getId();
+                $record['samples'] = self::samples((string)$saved->getContent(),$record['targets']);
+                $this->record($file,$record);
                 $saved = $this->pages->getById($saved->getId());
             }
             if ((bool)$saved->isActive() !== $publish || $saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
@@ -133,8 +169,66 @@ final class DraftWriter
                     throw new RuntimeException('Cannot verify the stored review page against its planned content.');
                 }
             }
+            if (!empty($finishUpdate)) { $this->record($file,$record); }
+            $active = (bool)$saved->isActive();
             return (string)$saved->getId();
         } finally { flock($lock,LOCK_UN); fclose($lock); }
+    }
+
+    private static function samples(string $html,array $targets): array
+    {
+        $fields = $targets ? ContentFields::discover($html) : [];
+        $samples = [];
+        foreach ($targets as $key=>$native) {
+            if (isset($fields[$native])) { $samples[$key] = $fields[$native]['href'] ?? $fields[$native]['text']; }
+        }
+        return $samples;
+    }
+
+    private function update(string $file,array &$record,$saved,array $identity,array $plan,bool $publish,array $design)
+    {
+        if (!isset($record['pending'])) {
+            $html = (string)$saved->getContent();
+            $samples = self::samples($html,$record['targets']);
+            $edits = $values = [];
+            foreach ($plan['values'] as $key=>$value) {
+                if (in_array($key,['title','content_heading','meta_title','meta_description'],true)) {
+                    $values[$key] = $value;
+                } else {
+                    if ($record['design'] !== hash('sha256',(string)$design['content']) || !isset($samples[$key])
+                        || $samples[$key] !== ($record['samples'][$key] ?? null)) {
+                        throw new RuntimeException('The mapped page element changed and needs review.');
+                    }
+                    $edits[$record['targets'][$key]] = $value;
+                }
+            }
+            if ($edits) { $values['content'] = ContentFields::replace($html,$edits); }
+            $before = [];
+            foreach ($values as $key=>$value) { $before[$key] = (string)$saved->getData($key); }
+            $record['pending'] = ['identity'=>$identity,'before'=>$before,'after'=>$values,'was_active'=>(bool)$saved->isActive(),'active'=>$publish];
+            $this->record($file,$record);
+        }
+        $pending = $record['pending'];
+        $current = [];
+        foreach ($pending['after'] as $key=>$value) { $current[$key] = (string)$saved->getData($key); }
+        if ($current !== $pending['after'] || (bool)$saved->isActive() !== $pending['active']) {
+            if ($current !== $pending['before'] || (bool)$saved->isActive() !== $pending['was_active']) {
+                throw new RuntimeException('The page changed during update recovery.');
+            }
+            $saved->addData($pending['after'])->setIsActive($pending['active']);
+            $this->pages->save($saved);
+            $saved = $this->pages->getById($saved->getId());
+        }
+        foreach ($pending['after'] as $key=>$value) {
+            if ((string)$saved->getData($key) !== $value) { throw new RuntimeException('Cannot verify the updated CMS page.'); }
+        }
+        $record['active'] = $pending['active'];
+        $record['verified'] = $pending['after'];
+        $samples = self::samples((string)$saved->getContent(),$record['targets']);
+        foreach ($plan['values'] as $key=>$value) {
+            if (isset($record['targets'][$key])) { $record['samples'][$key] = $samples[$key] ?? null; }
+        }
+        return $saved;
     }
 
     private function record(string $file, array $record): void

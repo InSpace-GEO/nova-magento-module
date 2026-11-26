@@ -42,13 +42,13 @@ final class DraftDelivery
             self::store($path,$job);
         }
         if ($job['phase'] === 'received') {
-            $id = $writer->create($directory.'/drafts',$snapshot,$plan,$actor,true,$allowPublish);
+            $id = $writer->create($directory.'/drafts',$snapshot,$plan,$actor,true,$allowPublish,$allowPublish && ($connection['allow_live_updates'] ?? false),$active);
             $url = rtrim($snapshot['url'],'/');
             $at = gmdate('Y-m-d\TH:i:s\Z');
             $job['draft_id'] = $id;
             $job['event'] = $identity + ['event_id'=>Uuid::uuid4()->toString(),'kind'=>'publication_succeeded',
                 'published_at'=>$at,'publication_ref'=>'magento:cms_page:'.$id,
-                'publication'=>['url'=>$url,'url_status'=>$intent === 'publish' ? 'final' : 'provisional','cms_status'=>$intent === 'publish' ? 'enabled' : 'disabled','observed_at'=>$at,
+                'publication'=>['url'=>$url,'url_status'=>$active ? 'final' : 'provisional','cms_status'=>$active ? 'enabled' : 'disabled','observed_at'=>$at,
                     'native'=>['system'=>'magento','type'=>'cms_page','id'=>$id]]];
             $job['phase'] = 'reporting';
             self::store($path,$job);
