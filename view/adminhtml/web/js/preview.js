@@ -7,6 +7,7 @@ function setupConnection(shell) {
   const status = panel.querySelector('[role=status]');
   const history = panel.querySelector('tbody');
   const refresh = panel.querySelector('[data-refresh]');
+  const refreshLog = panel.querySelector('[data-refresh-log]');
   const buttons = [...shell.querySelectorAll('[data-panel]')];
   let loaded = false;
   let busy = false;
@@ -14,6 +15,7 @@ function setupConnection(shell) {
   async function request(operation) {
     if (busy) return;
     busy = true;
+    const refreshingLog = operation === 'read' && loaded;
     const data = new FormData(form);
     data.set('operation', operation);
     if (operation !== 'save') {
@@ -21,13 +23,14 @@ function setupConnection(shell) {
     }
     form.querySelector('fieldset').disabled = true;
     refresh.disabled = true;
+    refreshLog.disabled = true;
     status.textContent = 'Loading…';
     try {
       const response = await fetch(form.action, {method:'POST', body:data, headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
       if (response.status === 403) throw Error('Administrator access is required to manage the NOVA connection.');
       const result = await response.json();
       if (!response.ok || !Array.isArray(result.events)) throw Error(result.error || 'Could not load the connection.');
-      if (operation !== 'refresh') {
+      if (!loaded || operation === 'save') {
         form.elements.base_url.value = result.base_url;
         form.elements.site_id.value = result.site_id;
         form.elements.posting_username.value = result.posting_username || '';
@@ -58,12 +61,15 @@ function setupConnection(shell) {
         status.textContent = 'Delivery discovery paused (HTTP ' + result.discovery_auth_status + '). Check the website token and its delivery-read access, then save the connection to retry.';
       } else if (result.resume_discovery) {
         status.textContent = 'Connection saved. Retrying delivery discovery.';
+      } else if (refreshingLog) {
+        status.textContent = 'Delivery log refreshed.';
       }
     } catch (error) {
       status.textContent = error.message;
       refresh.disabled = !loaded;
     } finally {
       form.querySelector('fieldset').disabled = !loaded;
+      refreshLog.disabled = false;
       busy = false;
     }
   }
@@ -76,6 +82,7 @@ function setupConnection(shell) {
   }));
   form.addEventListener('submit', event => {event.preventDefault(); request('save');});
   refresh.addEventListener('click', () => request('refresh'));
+  refreshLog.addEventListener('click', () => request('read'));
 }
 
 function setupWizard(shell) {
