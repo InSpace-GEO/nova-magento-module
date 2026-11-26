@@ -4,7 +4,9 @@ use Magento\Catalog\Api\CategoryRepositoryInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\CategoryFactory;
 use Magento\Catalog\Model\ProductFactory;
+use Magento\Cms\Api\BlockRepositoryInterface;
 use Magento\Cms\Api\PageRepositoryInterface;
+use Magento\Cms\Model\BlockFactory;
 use Magento\Cms\Model\PageFactory;
 use Magento\Framework\App\Bootstrap;
 use Magento\Framework\App\State;
@@ -53,7 +55,19 @@ foreach ([
         ->setContent($body)->setPageLayout($layout)->setMetaTitle($heading)->setMetaDescription($summary)->setIsActive(true);
     $services->get(PageRepositoryInterface::class)->save($page);
 }
+// A block-only landing and conventional product lists exercise different category templates.
+$landingBlock = $services->get(BlockFactory::class)->create();
+$landingBlock = $landingBlock->getCollection()->addFieldToFilter('identifier','nova-demo-etalagegids')
+    ->addStoreFilter($store->getId())->getFirstItem();
+if (!$landingBlock->getId()) {
+    $landingBlock->setIdentifier('nova-demo-etalagegids')->setTitle('Opbouwadvies voor een seizoensetalage')
+        ->setStores([$store->getId()])->setIsActive(true)
+        ->setContent('<section><h2>Werk met drie hoogtes</h2><p>Zet het grootste object achteraan en laat tussen de sokkels ruimte vrij.</p>'
+            . '<a href="{{store url=\'demo-presentatiemateriaal.html\'}}">Bekijk de presentatiematerialen</a></section>');
+    $landingBlock = $services->get(BlockRepositoryInterface::class)->save($landingBlock);
+}
 foreach ([
+    ['demo-etalagegids', 'Etalagegids', 'Praktische tips voor de inrichting van een winkelraam.', []],
     ['demo-bosmotieven', 'Bosmotieven', 'Wandbeelden in zachte groentinten.', [
         ['NOVA-DEMO-BERK', 'Berkenwand in ochtendlicht', 'Rustig patroon met slanke stammen.', 35],
         ['NOVA-DEMO-DEN', 'Dennenrand in de mist', 'Panoramisch motief voor een brede wand.', 42],
@@ -70,6 +84,11 @@ foreach ([
         $category = $factory->create()->setStoreId(0)->setName($name)->setUrlKey($key)->setIsActive(true)
             ->setIncludeInMenu(true)->setParentId($root->getId())
             ->setDescription($description)->setMetaTitle($name)->setMetaDescription($description);
+        if ($key === 'demo-etalagegids') {
+            $category->setDisplayMode(\Magento\Catalog\Model\Category::DM_PAGE)
+                ->setLandingPage($landingBlock->getId())->setPageLayout('1column')
+                ->setMetaTitle('Een seizoensetalage inrichten')->setMetaDescription('Kies hoogtes en zichtlijnen voor een nieuwe etalage.');
+        }
         $category = $categories->save($category);
     }
     $category = $categories->get($category->getId(), 0);

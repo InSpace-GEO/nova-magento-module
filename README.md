@@ -32,6 +32,8 @@ Run `docker compose exec -T web php /extension/tests/layout-rules.php` to verify
 
 ## Local development site
 
+The local storefront includes three native catalog categories. Bosmotieven and Presentatiemateriaal show product grids in a two-column layout. Etalagegids uses a one-column layout, a CMS block and a separate SEO title. The mapping editor currently writes CMS pages. Selecting the NOVA Category content type still creates a CMS page.
+
 Docker Compose binds the site to loopback port 18753. The source tree is mounted read-only inside the web container. CMS files and content persist in Docker volumes. The admin is at http://127.0.0.1:18753/admin_nova.
 
 On a fresh checkout and empty volumes, run these PowerShell commands. The account is editor. The generated local password is stored in the ignored .local directory.
