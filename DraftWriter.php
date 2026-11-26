@@ -103,13 +103,13 @@ final class DraftWriter
                 'bases'=>[$store->getBaseUrl('link',false),$store->getBaseUrl('link',true)]];
         }
         if ($catalog) {
-            if ($intent !== 'draft') { throw new RuntimeException('Native category deliveries currently require draft publication.'); }
             [$storeId,$identifier] = self::resolveStorePath($url,$language,[$plan['scope'][1]],$views);
             if ($this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
                 throw new RuntimeException('This URL belongs to a Magento storefront route.');
             }
-            $active = false;
-            return $this->categoryDrafts->create($directory,$delivery,$plan,$storeId,$identifier);
+            $categoryId = $this->categoryDrafts->create($directory,$delivery,$plan,$storeId,$identifier,$publish);
+            $active = $publish;
+            return $categoryId;
         }
         [$scope,$exampleId] = $plan['scope'];
         $stores = $scope;

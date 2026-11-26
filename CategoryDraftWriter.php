@@ -25,7 +25,7 @@ final class CategoryDraftWriter
         private PageFactory $pages
     ) {}
 
-    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier): string
+    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier, bool $publish = false): string
     {
         $design = $plan['example'] ?? [];
         $parentId = $design['parent_id'] ?? 0;
@@ -50,6 +50,9 @@ final class CategoryDraftWriter
         if ($this->paths->getUrlPathWithSuffix($candidate,$store) !== $identifier) {
             throw new RuntimeException('Choose a sibling URL beneath the synchronized category parent.');
         }
+        if ($publish && !$this->resource->getAttribute('is_active')->isScopeStore()) {
+            throw new RuntimeException('Category publication requires store-view visibility settings.');
+        }
         $fields = ['name','description','meta_title','meta_description'];
         $values = $design['values'] ?? [];
         foreach ($plan['values'] + array_fill_keys($plan['omit_on_create'], '') as $handle=>$value) {
@@ -71,7 +74,7 @@ final class CategoryDraftWriter
         try {
             if (is_file($file)) {
                 $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
-                if (($record['identity'] ?? null) !== $identity || empty($record['category_id'])) {
+                if (($record['identity'] ?? null) !== $identity || empty($record['category_id']) || ($record['publish'] ?? false) !== $publish) {
                     throw new RuntimeException('A previous reservation for this category URL requires review.');
                 }
                 $id = $record['category_id'];
@@ -84,10 +87,12 @@ final class CategoryDraftWriter
                 DraftWriter::record($file,['identity'=>$identity]);
                 $this->resource->save($category);
                 $id = (string)$category->getId();
-                DraftWriter::record($file,['identity'=>$identity,'category_id'=>$id]);
+                $record = ['identity'=>$identity,'category_id'=>$id,'publish'=>$publish];
+                DraftWriter::record($file,$record);
             }
-            $saved = $this->categories->get($id,$store);
-            if ($saved->getIsActive() || (int)$saved->getParentId() !== $parentId
+            $saved = $this->factory->create()->setStoreId($store);
+            $this->resource->load($saved,$id);
+            if ((!$publish && $saved->getIsActive()) || (int)$saved->getParentId() !== $parentId
                 || $this->paths->getUrlPathWithSuffix($saved,$store) !== $identifier
                 || (string)$saved->getPageLayout() !== $design['page_layout']
                 || (string)$saved->getDisplayMode() !== $design['display_mode']
@@ -97,6 +102,33 @@ final class CategoryDraftWriter
             foreach ($fields as $handle) {
                 if ((string)$saved->getData($handle) !== (string)$category->getData($handle)) {
                     throw new RuntimeException('Could not verify category field '.$handle.'.');
+                }
+            }
+            if ($publish) {
+                $default = $this->factory->create()->setStoreId(0);
+                $this->resource->load($default,$id);
+                if ($default->getIsActive()) {
+                    throw new RuntimeException('Category visibility changed outside the destination store.');
+                }
+                $route = $this->rewrites->findOneByData(['store_id'=>$store,'request_path'=>$identifier]);
+                if (!$route || $route->getEntityType() !== 'category' || (string)$route->getEntityId() !== (string)$id
+                    || (int)$route->getRedirectType() !== 0 || $route->getTargetPath() !== 'catalog/category/view/id/'.$id) {
+                    throw new RuntimeException('The storefront URL no longer points to the delivered category.');
+                }
+                if (!$saved->getIsActive()) {
+                    if (!empty($record['published'])) {
+                        throw new RuntimeException('The delivered category was disabled after publication.');
+                    }
+                    $saved->setIsActive(true);
+                    $this->resource->save($saved);
+                    $this->resource->load($saved,$id);
+                    if (!$saved->getIsActive()) {
+                        throw new RuntimeException('Could not verify category publication in the destination store.');
+                    }
+                }
+                if (empty($record['published'])) {
+                    $record['published'] = true;
+                    DraftWriter::record($file,$record);
                 }
             }
             return (string)$id;

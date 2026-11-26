@@ -69,3 +69,30 @@ try {
         $repository->delete($cleanup);
     }
 }
+
+$slug = 'nova-live-category-'.bin2hex(random_bytes(8));
+$delivery['url'] = $base.'/'.$slug.'.html';
+$delivery['publication_status'] = 'publish';
+try {
+    $writer->create($directory,$delivery,$plan,(string)$actor->getId());
+    throw new LogicException('Published without opt-in.');
+} catch (RuntimeException $expected) {
+    if ($expected->getMessage() !== 'Delivery requires a different publication policy.') { throw $expected; }
+}
+$categoryId = $writer->create($directory,$delivery,$plan,(string)$actor->getId(),false,true,false,$active);
+try {
+    $categoryResource = $services->get(\Magento\Catalog\Model\ResourceModel\Category::class);
+    $readActive = static fn(int $storeId) => $categoryResource->getAttributeRawValue($categoryId,'is_active',$storeId);
+    if (!$active || !$readActive($id) || $readActive(0)
+        || $categoryId !== $writer->create($directory,$delivery,$plan,(string)$actor->getId(),false,true)) {
+        throw new RuntimeException('Wrong stored visibility or identity after category publication.');
+    }
+    $body = file_get_contents('http://127.0.0.1/'.$slug.'.html',false,
+        stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
+    if (!preg_match('/^HTTP\/\S+ 200\b/',$http_response_header[0] ?? '') || !str_contains($body,'Seizoensadvies')) {
+        throw new RuntimeException('Published category is missing from the anonymous storefront.');
+    }
+    echo "Opt-in publication, store-view isolation, replay and anonymous category URL passed.\n";
+} finally {
+    $repository->delete($repository->get($categoryId,0));
+}
