@@ -70,7 +70,7 @@ try {
         $authority['template']['definition']['fields'][] = $delivery['configuration']['fields'][] = $part;
         $authority['targets'][$name] = $target;
     }
-    $delivery['content'] += ['lead'=>'Meet','tail'=>'vÃ³Ã³r montage.'];
+    $delivery['content'] += ['lead'=>'Meet','tail'=>'vóór montage.'];
     $folder = $dir.'/templates/'.hash('sha256',json_encode([$origin,$site],JSON_THROW_ON_ERROR));
     mkdir($folder,0700,true);
     file_put_contents($folder.'/'.$template.'-1.json',json_encode($authority,JSON_THROW_ON_ERROR));
@@ -140,7 +140,7 @@ try {
     $history = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);
     $publication = end($history)['publication'];
     if (!$publicPage->isActive() || !str_contains($guest,'<h2>Lokale inspectie</h2>') || $publicRun() !== $publicId
-        || !str_contains($guest,'Meet <strong class="measure">hoogte &amp; breedte</strong> vÃ³Ã³r montage.')
+        || !str_contains($guest,'Meet <strong class="measure">hoogte &amp; breedte</strong> vóór montage.')
         || $publication['cms_status'] !== 'enabled' || $publication['url_status'] !== 'final' || $publication['url'] !== $publish['url']) {
         throw new RuntimeException('Public storefront, page identity or publication receipt mismatch.');
     }
@@ -186,7 +186,9 @@ try {
     $offset = count(json_decode(file_get_contents($historyFile),true,flags:JSON_THROW_ON_ERROR));
     touch($historyFile.'.lose-failure-ack');
     try { $apply($collision); throw new LogicException('Accepted lost failure acknowledgment.'); }
-    catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'HTTP 503')) { throw $e; } }
+    catch (\InSpace\Nova\ServiceReadError $e) {
+        if ($e->getCode() !== 503 || $e->retryAt(1000) !== 1900) { throw $e; }
+    }
     for ($pass=0;$pass<2;$pass++) {
         try { $apply($collision); throw new LogicException('Returned a native ID for an occupied URL.'); }
         catch (\InSpace\Nova\ReportedPublicationFailure $e) {}
