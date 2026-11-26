@@ -74,7 +74,8 @@ try {
     $directive = '<a href="{{store url=\'products\'}}">Products</a>';
     $images = '<img data-alt="keep" src="/first.jpg" ALT=\'Old &amp; image\'><img src="/second.jpg"/><img src="/third.jpg" alt="Decorative">';
     $button = '<a class="action primary" href="/measure"><span>View <strong>instructions</strong></span></a>';
-    $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images.$button;
+    $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images.$button
+        .'<p>Check<em class="accent"> width </em>before <strong>installation</strong>.</p>';
     $blank = $services->get(PageFactory::class)->create()->setIdentifier($slug.'-blank')->setStores([(int)$store->getId()])
         ->setTitle('Fallback title test')->setContentHeading('')->setContent($markup)->setIsActive(true);
     $blank = $pages->save($blank);
@@ -83,7 +84,7 @@ try {
     if (count($links) !== 4) { throw new RuntimeException('Expected two labels and two literal URLs.'); }
     [$label,$url,$directiveLabel,$buttonUrl] = $links;
     if ($inventory[$buttonUrl]['href'] !== '/measure' || $inventory[$buttonUrl]['text'] !== 'View instructions'
-        || ContentFields::replace($button, [array_key_first(ContentFields::discover($button))=>null]) !== str_replace(' href="/measure"','',$button)) {
+        || ContentFields::replace($button, [array_key_first(array_filter(ContentFields::discover($button),fn ($field)=>isset($field['href'])))=>null]) !== str_replace(' href="/measure"','',$button)) {
         throw new RuntimeException('Formatted button URL or omission lost its markup.');
     }
     $alts = array_keys(array_filter($inventory,fn ($item) => $item['tag'] === 'img'));
@@ -100,12 +101,17 @@ try {
         'values'=>[$url=>'https://example.org/search?a=1&b=2',$label=>'Find & compare',$directiveLabel=>'Catalog'],'omit_on_create'=>[]];
     $linkPlan['values'] += [$alts[0]=>'First & second',$alts[1]=>'New "description"',$buttonUrl=>'/guide?size=1&shape=2'];
     $linkPlan['omit_on_create'][] = $alts[2];
+    $inline = array_search('width',array_map(fn ($field)=>$field['text'],$inventory),true);
+    $omittedInline = array_search('installation',array_map(fn ($field)=>$field['text'],$inventory),true);
+    $linkPlan['values'][$inline] = 'height & width';
+    $linkPlan['omit_on_create'][] = $omittedInline;
     $linkDraft = $pages->getById($writer->create($dir,$linkDelivery,$linkPlan,(string)$actor->getId()));
     $expectedLinks = str_replace(['/old','>Label<','>Products<'],
         ['https://example.org/search?a=1&amp;b=2','>Find &amp; compare<','>Catalog<'],$markup);
     $expectedLinks = str_replace(['Old &amp; image','<img src="/second.jpg"','alt="Decorative"'],
         ['First &amp; second','<img alt="New &quot;description&quot;" src="/second.jpg"','alt=""'],$expectedLinks);
     $expectedLinks = str_replace('href="/measure"','href="/guide?size=1&amp;shape=2"',$expectedLinks);
+    $expectedLinks = str_replace(['> width <','<strong>installation</strong>'],['> height &amp; width <',''],$expectedLinks);
     if ($linkDraft->isActive() || $linkDraft->getContent() !== $expectedLinks || $pages->getById($blank->getId())->getContent() !== $markup) {
         throw new RuntimeException('Link draft or source markup mismatch.');
     }
@@ -128,6 +134,7 @@ try {
     $next = ['id'=>'00000000-0000-4000-8000-000000000005','content_item_version_id'=>'102','version_number'=>2,
         'source_sha256'=>str_repeat('b',64)]+$linkDelivery;
     $nextPlan = ['values'=>[$url=>'/new-location',$label=>'Updated label',$alts[1]=>'Updated description',$buttonUrl=>'/new-guide']]+$linkPlan;
+    $nextPlan['values'][$inline] = 'depth';
     $linkDraft->setContent(str_replace('<strong>instructions</strong>','<em>editorial advice</em>',$linkDraft->getContent()).'<aside>Keep this</aside>');
     $pages->save($linkDraft);
     if ($writer->create($dir,$next,$nextPlan,(string)$actor->getId(),true) !== (string)$linkDraft->getId()) {
@@ -137,6 +144,7 @@ try {
     $updated = str_replace(['https://example.org/search?a=1&amp;b=2','Find &amp; compare','New &quot;description&quot;'],
         ['/new-location','Updated label','Updated description'],$expectedLinks).'<aside>Keep this</aside>';
     $updated = str_replace(['/guide?size=1&amp;shape=2','<strong>instructions</strong>'],['/new-guide','<em>editorial advice</em>'],$updated);
+    $updated = str_replace('> height &amp; width <','> depth <',$updated);
     if ($linkDraft->getContent() !== $updated) { throw new RuntimeException('A link or alt update changed unrelated source bytes.'); }
     $linkDraft->setContent(str_replace('Updated label','An editor changed this',$updated));
     $pages->save($linkDraft);

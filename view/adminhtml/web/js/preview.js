@@ -738,9 +738,18 @@ function setup(form) {
         }
         const marker = event.target.closest('[data-nova-field]');
         const current = previewInventory();
-        const handles = marker && current.get(marker.dataset.novaField)?.includes(marker)
+        let handles = marker && current.get(marker.dataset.novaField)?.includes(marker)
           ? [marker.dataset.novaField]
           : [...current].filter(([,nodes]) => nodes.some(node => node.contains(event.target))).map(([handle]) => handle);
+        // A formatted label can sit inside a separately mapped link URL.
+        if (handles.length > 1) {
+          const nested = handles.filter(handle => handles.every(other => other === handle ||
+            current.get(other).some(parent => current.get(handle).some(node => parent !== node && parent.contains(node)))));
+          if (nested.length === 1) {
+            const link = handles.find(handle => handle.startsWith('link_url_'));
+            handles = link && field.value !== link ? [link] : nested;
+          }
+        }
         if (handles.length === 2
             && handles[0].startsWith('link_text_') && handles[1] === handles[0].replace('link_text_', 'link_url_')) {
           handles.splice(field.value === handles[1] ? 0 : 1, 1);

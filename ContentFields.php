@@ -14,7 +14,10 @@ final class ContentFields
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) { return []; }
         $nodes = [];
         $xpath = new DOMXPath($doc);
-        foreach ($xpath->query('//body//*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::summary][not(*)]') as $node) {
+        $block = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::summary';
+        $inline = 'self::strong or self::em or self::b or self::i or self::span or self::u or self::mark or self::sup or self::sub';
+        $eligible = $block.' or (('.$inline.') and ancestor::*['.$block.' or self::a])';
+        foreach ($xpath->query('//body//*['.$eligible.'][not(*) and not(comment())]') as $node) {
             $text = trim(preg_replace('/\s+/u', ' ', $node->textContent));
             if ($text === '' || str_contains($text, '{{')) { continue; }
             $prefix = preg_match('/^h[1-6]$/', $node->nodeName) ? 'heading_' : 'text_';
@@ -159,7 +162,7 @@ final class ContentFields
         if (strlen($html) > 1048576) { throw new RuntimeException('Page exceeds the supported mapping size.'); }
         $attribute = 'data-nova-'.bin2hex(random_bytes(12));
         $ranges = [];
-        $pattern = '~<(h[1-6]|p|li|summary)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</\1\s*>~i';
+        $pattern = '~<(h[1-6]|p|li|summary|strong|em|b|i|span|u|mark|sup|sub)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</\1\s*>~i';
         $marked = preg_replace_callback($pattern, static function ($m) use (&$ranges,$attribute) {
             $index = count($ranges);
             [$start,$offset] = $m[0];
@@ -191,7 +194,17 @@ final class ContentFields
             $node = $nodes[$id] ?? null;
             if (!$node || !$node->hasAttribute($attribute)) { throw new RuntimeException('Mapped page content has changed or cannot be written losslessly.'); }
             [$start,$length,$inner,$innerLength] = $ranges[(int)$node->getAttribute($attribute)];
-            if ($value === null) { $edits[] = [$start,$length,'']; }
+            $separator = '';
+            if (in_array($node->nodeName,['strong','em','b','i','span','u','mark','sup','sub'],true)) {
+                // Inline boundary spaces can be the only separators between neighboring words.
+                $raw = substr($html,$inner,$innerLength);
+                preg_match('/^\s*/',$raw,$leading);
+                preg_match('/\s*$/D',$raw,$trailing);
+                $separator = $leading[0].$trailing[0];
+                $inner += strlen($leading[0]);
+                $innerLength -= strlen($separator);
+            }
+            if ($value === null) { $edits[] = [$start,$length,$separator]; }
             else {
                 $escaped = htmlspecialchars($value,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
                 $edits[] = [$inner,$innerLength,strtr($escaped,['{'=>'&#123;','}'=>'&#125;'])];

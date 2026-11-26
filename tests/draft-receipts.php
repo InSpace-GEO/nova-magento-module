@@ -54,6 +54,14 @@ try {
     $delivery['content'] = ['heading'=>'Lokale inspectie'];
     $authority = ['scope'=>$plan['scope'],'template'=>['page_type'=>'service','name'=>'Region','definition'=>['fields'=>[$field]]],
         'targets'=>['heading'=>$keys[0]],'omissions'=>[$keys[2]]];
+    $authority['example'] = DraftWriter::captureExample($example);
+    $authority['example']['content'] .= '<p>Measure <strong class="measure">both walls</strong> first.</p>';
+    $inline = array_search('both walls',array_map(fn ($item)=>$item['text'],ContentFields::discover($authority['example']['content'])),true);
+    if ($inline === false) { throw new RuntimeException('Missing formatted destination.'); }
+    $emphasis = ['id'=>'measure','label'=>'Measure','required'=>false]+$field;
+    $authority['template']['definition']['fields'][] = $delivery['configuration']['fields'][] = $emphasis;
+    $authority['targets']['measure'] = $inline;
+    $delivery['content']['measure'] = 'hoogte & breedte';
     $folder = $dir.'/templates/'.hash('sha256',json_encode([$origin,$site],JSON_THROW_ON_ERROR));
     mkdir($folder,0700,true);
     file_put_contents($folder.'/'.$template.'-1.json',json_encode($authority,JSON_THROW_ON_ERROR));
@@ -116,6 +124,7 @@ try {
     $history = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);
     $publication = end($history)['publication'];
     if (!$publicPage->isActive() || !str_contains($guest,'<h2>Lokale inspectie</h2>') || $publicRun() !== $publicId
+        || !str_contains($guest,'Measure <strong class="measure">hoogte &amp; breedte</strong> first.')
         || $publication['cms_status'] !== 'enabled' || $publication['url_status'] !== 'final' || $publication['url'] !== $publish['url']) {
         throw new RuntimeException('Public storefront, page identity or publication receipt mismatch.');
     }
@@ -125,7 +134,7 @@ try {
     $publicPage->setContent($publicPage->getContent().'<aside>Editor note</aside>')->setMetaTitle('Editor SEO');
     $pages->save($publicPage);
     $version = ['id'=>'00000000-0000-4000-8000-000000000089','version_number'=>2,'content_item_version_id'=>'102',
-        'source_sha256'=>str_repeat('c',64),'publication_status'=>'draft','content'=>['heading'=>'Tweede inspectie']]+$publish;
+        'source_sha256'=>str_repeat('c',64),'publication_status'=>'draft','content'=>['heading'=>'Tweede inspectie','measure'=>'de vrije breedte']]+$publish;
     $apply = static function (array $version) use ($dir,$key,$origin,$site,$actor,$attempt,$writer) {
         $bytes = json_encode($version,JSON_THROW_ON_ERROR);
         return \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$bytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$bytes).'"',$writer,true);
@@ -142,6 +151,9 @@ try {
         || array_map('intval',(array)$current->getStoreId()) !== [(int)$store->getId()] || $current->getMetaTitle() !== 'Editor SEO'
         || !str_contains($guest,'<h2>Tweede inspectie</h2>') || !str_contains($guest,'<aside>Editor note</aside>')) {
         throw new RuntimeException('Updated CMS page failed storefront, receipt, store or editor preservation checks.');
+    }
+    if (!str_contains($guest,'Measure <strong class="measure">de vrije breedte</strong> first.')) {
+        throw new RuntimeException('The formatted storefront text did not update in place.');
     }
     foreach ([['version_number'=>1],['version_number'=>3,'url_id'=>'999']] as $invalid) {
         try {
