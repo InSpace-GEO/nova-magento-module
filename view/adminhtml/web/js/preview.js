@@ -638,7 +638,7 @@ function setup(form) {
       if (!index.has(item.tag)) {
         const byText = new Map();
         for (const node of region.querySelectorAll('.column.main '+item.tag)) {
-          if (node.childElementCount) continue;
+          if (node.childElementCount && item.tag !== 'a') continue;
           const text = item.tag === 'img' ? node.getAttribute('alt') || '' : node.textContent.trim().replace(/\s+/g,' ');
           if (!byText.has(text)) byText.set(text,[]);
           byText.get(text).push(node);
@@ -650,7 +650,8 @@ function setup(form) {
         const exact = candidates.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src);
         return exact.length ? exact : item.text ? candidates : [];
       }
-      return item.href ? candidates.filter(node => node.getAttribute('href') === item.href) : candidates;
+      const links = item.tag === 'a' ? candidates.filter(node => Boolean(node.childElementCount) === Boolean(item.formatted)) : candidates;
+      return item.href ? links.filter(node => node.getAttribute('href') === item.href) : links;
     }
     const index = new Map();
     const inventory = new Map([...field.options].map(option => [option.value,matchingNodes(option.value,index)]));

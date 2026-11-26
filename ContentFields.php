@@ -33,15 +33,15 @@ final class ContentFields
             && filter_var($value, FILTER_VALIDATE_URL) !== false);
     }
 
-    /** Index simple anchors against original source offsets, retaining native template syntax elsewhere. */
+    /** Locate link attributes independently of any formatted content inside the anchor. */
     private static function links(string $html): array
     {
         $marker = 'data-nova-'.bin2hex(random_bytes(12));
         $spans = [];
-        $pattern = '~<a(?=[\s>])((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<>]*)</a\s*>~i';
+        $pattern = '~<a(?=[\s>])((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>(?:([^<>]*)</a\s*>)?~i';
         $marked = preg_replace_callback($pattern, static function ($m) use ($marker, &$spans) {
             $index = count($spans);
-            $spans[] = [$m[1], $m[2]];
+            $spans[] = [$m[1], $m[2] ?? null];
             return '<a '.$marker.'="'.$index.'"'.substr($m[0][0],2);
         }, $html, flags:PREG_OFFSET_CAPTURE);
         if (!$spans || $marked === null) { return []; }
@@ -49,14 +49,21 @@ final class ContentFields
         $doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$marked.'</body></html>',
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         $fields = [];
-        foreach ((new DOMXPath($doc))->query('//body//a[@'.$marker.' and not(*)]') as $node) {
-            [[$attrs,$base],[$inner,$start]] = $spans[(int)$node->getAttribute($marker)];
+        foreach ((new DOMXPath($doc))->query('//body//a[@'.$marker.']') as $node) {
+            [[$attrs,$base],$innerSpan] = $spans[(int)$node->getAttribute($marker)];
             $text = trim(preg_replace('/\s+/u',' ',$node->textContent));
             if ($text === '' || str_contains($text,'{{')) { continue; }
             $hash = hash('sha256',$node->getNodePath());
             $info = ['tag'=>'a','text'=>$text];
             $label = mb_strimwidth($text,0,64,'…');
-            $fields['link_text_'.$hash] = [$info + ['label'=>'Link text · '.$label], [$start,strlen($inner)], [$start,strlen($inner)]];
+            if ($innerSpan !== null) {
+                [$inner,$start] = $innerSpan;
+                $fields['link_text_'.$hash] = [$info + ['label'=>'Link text · '.$label], [$start,strlen($inner)], [$start,strlen($inner)]];
+            } elseif ($node->getElementsByTagName('*')->length) {
+                $info['formatted'] = true;
+            } else {
+                continue;
+            }
             $href = $node->getAttribute('href');
             if (!self::validLink($href)) { continue; }
             $offset = 0;
