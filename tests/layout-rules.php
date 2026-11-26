@@ -93,6 +93,15 @@ try {
     LayoutRules::handle($dir,$legacyScope,'seoTitle',['purpose'=>'content']+$save,$inventory);
     $legacy = LayoutRules::handle($dir,$legacyScope,'seoTitle',$request,$inventory)['template'];
     check($legacy['definition']['fields'][0]['purpose'] === 'Rich text' && $legacy['mapping']['source_hints'][0]['source_fields'] === ['content'], 'Legacy SEO binding changed.');
+    $original = ['catalog_category',1,'','PRODUCTS',null,8];
+    $nested = ['catalog_category',1,'','PRODUCTS',null,9];
+    $category = fn ($scope,$input,$parent) => LayoutRules::handle($dir,$scope,'name',$input,null,true,[],$parent,fn($id)=>$id === 8 ? '2' : '8');
+    $category($original,$save,null);
+    check($category($nested,$read,'8')['revision'] === 0,'Nested category picked up the top-level layout.');
+    check($category($original,$read,'2')['revision'] === 1,'Existing top-level category layout was lost.');
+    $nestedKey = $category($nested,$read,'8')['designKey'];
+    $category($nested,['designKey'=>$nestedKey]+$save,'8');
+    check(!$category($original,$read,'2')['differentExample'],'Nested category replaced the original design.');
     $sourceA = ['local-design','example-a'];
     $sourceB = ['local-design','example-b'];
     $design = fn ($source,$input) => LayoutRules::handle($dir,$source,'heading',$input,null,shareDesign:true);

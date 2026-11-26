@@ -45,18 +45,30 @@ class CategoryRule extends Action implements HttpPostActionInterface
             $directory = $this->directories->getPath(DirectoryList::VAR_DIR).'/nova-private';
             $key = (string)$this->config->get('crypt/key');
             $labels = ['name'=>'Category name','description'=>'Description','meta_title'=>'SEO title','meta_description'=>'Meta description'] + \InSpace\Nova\ContentFields::templateLabels($nodes);
+            $parent = (string)$example['parent_id'];
+            $lookupParent = function (int $sourceId) use ($store): ?string {
+                try { return (string)$this->examples->describe($store,$sourceId)['parent_id']; }
+                catch (\InvalidArgumentException $error) { return null; }
+            };
+            $route = $this->examples->siblingRoute($example);
             if ($input['operation'] === 'sync') {
                 if (!$this->_authorization->isAllowed('Magento_Config::config')) {
                     return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']);
                 }
                 $projection = Connection::layout($directory,$key,$scope,$field,
-                    ['operation'=>'project','name'=>$example['values']['name']]+$input,$available,$labels);
+                    ['operation'=>'project','name'=>$example['values']['name']]+$input,$available,$labels,$parent,$lookupParent);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
+                if (isset($input['syncPrefix'])) {
+                    if (!$route || $input['syncPrefix'] !== $route['path_prefix']) {
+                        throw new \RuntimeException('The category path changed. Reload the layout before synchronizing.');
+                    }
+                    $projection['route'] = $route;
+                }
                 $projection['example'] = $example;
                 return $response->setData(Connection::syncLayout($directory,$key,$scope,$projection));
             }
-            $result = Connection::layout($directory,$key,$scope,$field,$input,$available,$labels);
-            return $response->setData($result);
+            $result = Connection::layout($directory,$key,$scope,$field,$input,$available,$labels,$parent,$lookupParent);
+            return $response->setData($result + ['pagePrefix'=>$route['path_prefix'] ?? null]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error'=>$error->getMessage()]);
         }

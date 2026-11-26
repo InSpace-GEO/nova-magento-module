@@ -114,7 +114,6 @@
 .nova-editor [data-category-values] dd { margin:0 0 1em; overflow-wrap:anywhere; }
 
 .nova-publishing-app[data-step="3"] .nova-category-picker,
-.nova-publishing-app[data-step="2"] .nova-category-field,
-.nova-editor [data-category-examples] [data-sync-path] { display:none; }
+.nova-publishing-app[data-step="2"] .nova-category-field { display:none; }
 
 .nova-publishing-app[data-step="2"] [data-category-examples] .nova-preview-key { display:none; }

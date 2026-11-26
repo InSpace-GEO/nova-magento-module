@@ -61,11 +61,16 @@ final class DraftWriter
             (in_array(0,$assigned,true) || in_array((int)$store->getId(),$assigned,true)));
         if (count($views) !== 1) { return null; }
         $store = reset($views);
+        if ($this->hasForeignRewrite((int)$store->getId(),$identifier,(string)$page->getId())) { return null; }
+        return self::storefrontPrefix($store,$match[1]);
+    }
+
+    public static function storefrontPrefix($store,string $parentPath): ?array
+    {
         $base = parse_url($store->getBaseUrl('link',false),PHP_URL_PATH) ?? '/';
         $secure = parse_url($store->getBaseUrl('link',true),PHP_URL_PATH) ?? '/';
-        if ($base !== $secure || !preg_match('~^/(?:[A-Za-z0-9_-]+/)*(?:index\.php/)?$~D',$base)
-            || $this->hasForeignRewrite((int)$store->getId(),$identifier,(string)$page->getId())) { return null; }
-        $prefix = $base.$match[1].'/';
+        if ($base !== $secure || !preg_match('~^/(?:[A-Za-z0-9_-]+/)*(?:index\.php/)?$~D',$base)) { return null; }
+        $prefix = $base.$parentPath.'/';
         return strlen($prefix) <= 512 ? ['path_prefix'=>$prefix,'installation_path'=>$base] : null;
     }
 

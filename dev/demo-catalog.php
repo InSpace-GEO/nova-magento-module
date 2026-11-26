@@ -98,6 +98,16 @@ foreach ([
         $category->setPath($root->getPath() . '/');
         $category->save();
     }
+    if ($key === 'demo-kleurcollectie') {
+        $child = $factory->create()->getCollection()->setStoreId(0)->addAttributeToFilter('url_key','oker')
+            ->addAttributeToFilter('parent_id',$category->getId())->getFirstItem();
+        if (!$child->getId()) {
+            $child = $factory->create()->setStoreId(0)->setParentId($category->getId())->setPath($category->getPath().'/')
+                ->setName('Okergeel')->setUrlKey('oker')->setIsActive(true)->setIncludeInMenu(true)
+                ->setDescription('<h2>Een warme basis</h2><p>Combineer okergeel met onbehandeld hout.</p>');
+            $categories->save($child);
+        }
+    }
     foreach ($items as [$sku, $title, $copy, $price]) {
         try {
             $existing = $products->get($sku);

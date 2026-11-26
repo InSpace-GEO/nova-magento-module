@@ -147,7 +147,8 @@ final class LayoutRules
             $design = ['destination', ...array_slice($scope,0,-1)];
             $shared = $directory.'/'.hash('sha256',json_encode([$design,$type],JSON_THROW_ON_ERROR));
             if ($pageLayout !== null) {
-                $nativeDesign = [...$design,['page_layout'=>$pageLayout]];
+                $dimension = ($scope[0] ?? null) === 'catalog_category' ? 'category_parent' : 'page_layout';
+                $nativeDesign = [...$design,[$dimension=>$pageLayout]];
                 $native = $directory.'/'.hash('sha256',json_encode([$nativeDesign,$type],JSON_THROW_ON_ERROR));
                 if (glob($native.'/revision-*.json') || !self::ownsLegacyDesign($shared,$pageLayout,$lookupLayout)) {
                     $design = $nativeDesign;
@@ -175,7 +176,9 @@ final class LayoutRules
             $operation = $input['operation'] ?? '';
             $designKey = hash('sha256',json_encode([$design ?? $scope,$type,$pageLayout],JSON_THROW_ON_ERROR));
             if ($pageLayout !== null && in_array($operation,['save','saveLayout','project'],true) && ($input['designKey'] ?? '') !== $designKey) {
-                throw new InvalidArgumentException('The Magento page layout changed. Reload the layout before continuing.');
+                throw new InvalidArgumentException(($scope[0] ?? null) === 'catalog_category'
+                    ? 'The category destination changed. Reload the layout before continuing.'
+                    : 'The Magento page layout changed. Reload the layout before continuing.');
             }
             $switchExample = $design !== null && isset($layout['source']) && $layout['source'] !== $scope;
             if ($operation === 'project') {

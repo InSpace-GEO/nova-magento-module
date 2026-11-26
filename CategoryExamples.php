@@ -12,7 +12,9 @@ class CategoryExamples
     public function __construct(
         private CollectionFactory $collections,
         private CategoryRepositoryInterface $categories,
-        private StoreManagerInterface $stores
+        private StoreManagerInterface $stores,
+        private \Magento\Framework\App\Route\ConfigInterface $routes,
+        private \Magento\UrlRewrite\Model\UrlFinderInterface $rewrites
     ) {}
 
     public function search(int $storeId, string $query): array
@@ -57,6 +59,24 @@ class CategoryExamples
             'display_mode'=>(string)$category->getDisplayMode(),'page_layout'=>(string)$category->getPageLayout(),
             'landing_block_id'=>(int)$category->getLandingPage() ?: null,
         ];
+    }
+
+    public function siblingRoute(array $example): ?array
+    {
+        $path = $example['request_path'];
+        $storeId = $example['store_id'];
+        $store = $this->stores->getStore($storeId);
+        if ((int)$store->getRootCategoryId() === $example['parent_id']
+            || !preg_match('~^([a-z0-9_-]+(?:/[a-z0-9_-]+)*)/[a-z0-9_-]+(?:\.[a-z0-9_-]+)?$~D',$path,$match)
+            || $this->routes->getRouteByFrontName(explode('/',$path,2)[0],'frontend')) {
+            return null;
+        }
+        $rewrite = $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$path]);
+        if (!$rewrite || $rewrite->getEntityType() !== 'category' || (int)$rewrite->getEntityId() !== $example['id']
+            || (int)$rewrite->getRedirectType() !== 0 || $rewrite->getTargetPath() !== 'catalog/category/view/id/'.$example['id']) {
+            return null;
+        }
+        return DraftWriter::storefrontPrefix($store,$match[1]);
     }
 
     private function collection(int $storeId)

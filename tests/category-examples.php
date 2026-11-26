@@ -5,6 +5,7 @@ use Magento\Framework\App\State;
 use Magento\Store\Model\StoreManagerInterface;
 
 require '/app/app/bootstrap.php';
+$_SERVER['SCRIPT_FILENAME'] = BP.'/pub/index.php';
 $services = Bootstrap::create(BP,$_SERVER)->getObjectManager();
 $services->get(State::class)->setAreaCode('adminhtml');
 $store = $services->get(StoreManagerInterface::class)->getDefaultStoreView();
@@ -26,6 +27,16 @@ foreach (['demo-bosmotieven'=>'Bosmotieven','demo-etalagegids'=>'Etalagegids'] a
         throw new RuntimeException('The landing category must distinguish its own fields from the shared CMS block.');
     }
 }
+$nested = $examples->search($id,'Okergeel')['categories'][0];
+$nested = $examples->describe($id,$nested['id']);
+$route = $examples->siblingRoute($nested);
+$storePath = parse_url($store->getBaseUrl('link',false),PHP_URL_PATH) ?: '/';
+if ($route !== ['path_prefix'=>$storePath.'demo-kleurcollectie/','installation_path'=>$storePath]
+    || $examples->siblingRoute($example) !== null
+    || $examples->siblingRoute(['request_path'=>'foreign/example.html']+$nested) !== null) {
+    throw new RuntimeException('Unexpected category route or root path: '.json_encode([$route,$nested['request_path']]));
+}
+echo "Nested category prefix, installation path, root and unowned rewrite checks passed.\n";
 try {
     $examples->describe($id,(int)$store->getRootCategoryId());
     throw new LogicException('The store root appeared as an editable category.');
