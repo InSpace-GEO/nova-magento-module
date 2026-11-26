@@ -151,11 +151,13 @@ try {
         $result = ['delivery_id' => $id, 'version_id' => $snapshot['content_item_version_id']];
         if ($worker || $id === $draftId) {
             $nativeId = ($worker || $report)
-                ? \InSpace\Nova\Connection::deliverDraft($directory,$key,$base,$site,$bytes,$actorId,$headers['x-nova-attempt-id'][0],$headers['etag'][0],$services->get(\InSpace\Nova\DraftWriter::class),$ready)
+                ? \InSpace\Nova\Connection::deliverDraft($directory,$key,$base,$site,$bytes,$actorId,$headers['x-nova-attempt-id'][0],$headers['etag'][0],$services->get(\InSpace\Nova\DraftWriter::class),$ready,$publication)
                 : \InSpace\Nova\Connection::createDraft($directory,$key,$base,$site,$snapshot,$actorId,$services->get(\InSpace\Nova\DraftWriter::class));
-            $public = $ready && $services->get(\Magento\Cms\Api\PageRepositoryInterface::class)->getById($nativeId)->isActive();
+            $public = ($publication['cms_status'] ?? null) === 'enabled';
             $result[$public ? 'page_id' : 'draft_id'] = $nativeId;
-            if ($worker || $report) { $record($public ? 'Published CMS page confirmed' : 'Draft delivery confirmed',$id); }
+            if ($worker || $report) {
+                $record(($public ? 'Published CMS page confirmed' : 'Draft delivery confirmed').' · CMS page ID '.$nativeId,$id);
+            }
         }
         if ($planning) {
             $plan = \InSpace\Nova\DeliveryPlan::resolve($directory,$base,$site,$snapshot);

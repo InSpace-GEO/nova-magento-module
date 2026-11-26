@@ -119,14 +119,18 @@ try {
     echo "Receipt retries replayed both events around one verified native draft.\n";
     $publish = ['id'=>'00000000-0000-4000-8000-000000000088','url'=>$delivery['url'].'-public','publication_status'=>'publish']+$delivery;
     $publicBytes = json_encode($publish,JSON_THROW_ON_ERROR);
-    $publicRun = fn () => \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$publicBytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$publicBytes).'"',$writer,true);
+    $publicRun = fn (&$receipt = null) => \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$publicBytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$publicBytes).'"',$writer,true,$receipt);
     $settings = ['operation'=>'save','base_url'=>$origin,'site_id'=>$site,'posting_user_id'=>(string)$actor->getId()];
     \InSpace\Nova\Connection::handle($dir,$key,$settings);
     try { $publicRun(); throw new LogicException('Draft-only connection accepted active page creation.'); }
     catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'limited to draft')) { throw $e; } }
     \InSpace\Nova\Connection::handle($dir,$key,$settings+['publication_mode'=>'delivery']);
     file_put_contents($dir.'/history.snapshot',$publicBytes);
-    $publicId = $publicRun();
+    $publicId = $publicRun($confirmed);
+    if ($confirmed['cms_status'] !== 'enabled' || (string)$confirmed['native']['id'] !== (string)$publicId
+        || $publicRun($replayed) !== $publicId || $replayed !== $confirmed) {
+        throw new RuntimeException('The worker result did not retain the acknowledged native publication on replay.');
+    }
     $publicPage = $pages->getById($publicId);
     $guest = file_get_contents('http://127.0.0.1'.parse_url($publish['url'],PHP_URL_PATH),false,
         stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
