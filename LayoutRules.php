@@ -85,8 +85,11 @@ final class LayoutRules
             }
             $id = 'field_' . hash('sha256', $handle);
             $targets[$id] = $handle;
-            $destinations[] = ['id'=>$id, 'label'=>$labels[$handle] ?? $handle, 'purpose'=>$rule['label'] ?? $roles[$purpose],
+            $destination = ['id'=>$id, 'label'=>$labels[$handle] ?? $handle, 'purpose'=>$rule['label'] ?? $roles[$purpose],
                 'value_type'=>ContentFields::valueType($handle), 'required'=>(!$available[$handle] || ($rule['required'] ?? false)), 'instructions'=>$rule['instructions']];
+            $limit = ContentFields::maxLength($handle);
+            if ($limit !== null) { $destination['constraints'] = ['max_length'=>$limit]; }
+            $destinations[] = $destination;
             if (in_array($purpose, ['title','h1','meta_description','content','top_content','bottom_content','image_alt','image_url'], true)) {
                 $hints[] = ['field_id'=>$id, 'source_fields'=>[$purpose]];
             }

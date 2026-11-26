@@ -9,6 +9,11 @@ final class ContentFields
 {
     private const TEXT_BLOCKS = 'self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or self::p or self::li or self::figcaption or self::summary or self::caption or self::th or self::td';
 
+    public static function maxLength(string $handle): ?int
+    {
+        return in_array($handle,['title','content_heading','meta_title'],true) ? 255 : null;
+    }
+
     private static function nodes(string $html): array
     {
         $doc = new DOMDocument();

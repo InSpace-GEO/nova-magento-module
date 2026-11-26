@@ -73,7 +73,22 @@ try {
     $delivery['content'] += ['lead'=>'Meet','tail'=>'vóór montage.'];
     $folder = $dir.'/templates/'.hash('sha256',json_encode([$origin,$site],JSON_THROW_ON_ERROR));
     mkdir($folder,0700,true);
+    // Revisions synchronized before the module advertised length limits must also be safe to write.
+    $heading = ['id'=>'cms_heading','label'=>'CMS heading','required'=>false]+$field;
+    $authority['template']['definition']['fields'][] = $delivery['configuration']['fields'][] = $heading;
+    $authority['targets']['cms_heading'] = 'content_heading';
+    $delivery['content']['cms_heading'] = str_repeat('é',255);
     file_put_contents($folder.'/'.$template.'-1.json',json_encode($authority,JSON_THROW_ON_ERROR));
+    $oversized = $delivery;
+    $oversized['content']['cms_heading'] .= 'x';
+    $bad = json_encode($oversized,JSON_THROW_ON_ERROR);
+    try {
+        \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$bad,(string)$actor->getId(),$attempt,'"'.hash('sha256',$bad).'"',$writer);
+        throw new LogicException('An oversized CMS heading was accepted.');
+    } catch (RuntimeException $e) {
+        if (!str_contains($e->getMessage(),'255-character limit')) { throw $e; }
+    }
+    if (file_exists($dir.'/history')) { throw new RuntimeException('An oversized CMS heading reached the receipt service.'); }
     $bytes = json_encode($delivery,JSON_THROW_ON_ERROR);
     $deliver = fn () => \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$bytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$bytes).'"',$writer);
     $listing = ['id'=>$delivery['id'],'content_item_version_id'=>$delivery['content_item_version_id'],
@@ -107,7 +122,7 @@ try {
         if (($stage === 'received_complete') === (bool)$draft->getId()) { throw new RuntimeException('Native write occurred in the wrong phase.'); }
     }
     $id = $run();
-    if ($id !== $deliver() || !$draft || $draft->isActive() || (string)$draft->getId() !== $id || !str_contains($draft->getContent(),'<h2>Lokale inspectie</h2>')) {
+    if ($id !== $deliver() || !$draft || $draft->getContentHeading() !== $delivery['content']['cms_heading'] || $draft->isActive() || (string)$draft->getId() !== $id || !str_contains($draft->getContent(),'<h2>Lokale inspectie</h2>')) {
         throw new RuntimeException('Receipt recovery produced a different native draft.');
     }
     $history = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);
