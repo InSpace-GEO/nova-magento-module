@@ -173,7 +173,7 @@ try {
         }
     };
     if ($worker) {
-        $run = fn () => \InSpace\Nova\DeliveryWorker::run($directory,$base,$site,$discover,$process,generation:$credentials['auth_generation'] ?? '');
+        $run = fn (?string $wake = null) => \InSpace\Nova\DeliveryWorker::run($directory,$base,$site,$discover,$process,generation:$credentials['auth_generation'] ?? '',wake:$wake);
         $result = $ready ? \InSpace\Nova\ReadyWake::drain(\InSpace\Nova\ReadyWake::path($directory,$base,$site),$run) : $run();
         echo json_encode($result,JSON_THROW_ON_ERROR).PHP_EOL;
         exit(empty($result['errors']) ? 0 : 1);
