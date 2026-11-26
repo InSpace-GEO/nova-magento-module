@@ -42,14 +42,18 @@ final class DraftDelivery
             self::store($path,$job);
         }
         if ($job['phase'] === 'received') {
-            $id = $writer->create($directory.'/drafts',$snapshot,$plan,$actor,true,$allowPublish,$allowPublish && ($connection['allow_live_updates'] ?? false),$active);
-            $url = rtrim($snapshot['url'],'/');
-            $at = gmdate('Y-m-d\TH:i:s\Z');
-            $job['draft_id'] = $id;
-            $job['event'] = $identity + ['event_id'=>Uuid::uuid4()->toString(),'kind'=>'publication_succeeded',
-                'published_at'=>$at,'publication_ref'=>'magento:cms_page:'.$id,
-                'publication'=>['url'=>$url,'url_status'=>$active ? 'final' : 'provisional','cms_status'=>$active ? 'enabled' : 'disabled','observed_at'=>$at,
-                    'native'=>['system'=>'magento','type'=>'cms_page','id'=>$id]]];
+            try {
+                $id = $writer->create($directory.'/drafts',$snapshot,$plan,$actor,true,$allowPublish,$allowPublish && ($connection['allow_live_updates'] ?? false),$active);
+                $url = rtrim($snapshot['url'],'/');
+                $at = gmdate('Y-m-d\TH:i:s\Z');
+                $job['draft_id'] = $id;
+                $job['event'] = $identity + ['event_id'=>Uuid::uuid4()->toString(),'kind'=>'publication_succeeded',
+                    'published_at'=>$at,'publication_ref'=>'magento:cms_page:'.$id,
+                    'publication'=>['url'=>$url,'url_status'=>$active ? 'final' : 'provisional','cms_status'=>$active ? 'enabled' : 'disabled','observed_at'=>$at,
+                        'native'=>['system'=>'magento','type'=>'cms_page','id'=>$id]]];
+            } catch (DestinationOccupied $error) {
+                $job['event'] = $identity + ['event_id'=>Uuid::uuid4()->toString(),'kind'=>'publication_failed','reason'=>'destination_url_occupied'];
+            }
             $job['phase'] = 'reporting';
             self::store($path,$job);
         }
@@ -60,6 +64,9 @@ final class DraftDelivery
             self::store($path,$job);
         }
         if ($job['phase'] !== 'complete') { throw new RuntimeException('Invalid delivery journal phase.'); }
+        if ($job['event']['kind'] === 'publication_failed') {
+            throw new ReportedPublicationFailure('The destination URL is already in use. Posting-service acknowledged the failure.');
+        }
         $publication = $job['event']['publication'];
         return $job['draft_id'];
     }

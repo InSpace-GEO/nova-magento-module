@@ -179,7 +179,7 @@ final class DraftWriter
             } else {
                 if ($page->getCollection()->addStoreFilter($storeId)->addFieldToFilter('identifier',$identifier)->getSize()
                     || $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier])) {
-                    throw new RuntimeException('The destination URL is already in use.');
+                    throw new DestinationOccupied('The destination URL is already in use.');
                 }
                 $record = ['identity'=>$identity,'owner'=>$owner,'version'=>$delivery['version_number'],
                     'design'=>hash('sha256',(string)$design['content']),'targets'=>ContentFields::createdTargets((string)$design['content'],$changes)];
