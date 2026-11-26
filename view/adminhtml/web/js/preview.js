@@ -184,8 +184,9 @@ function setupRules(form) {
   const search = overview.querySelector('[data-field-search]');
   const filter = overview.querySelector('[data-field-filter]');
   const results = overview.querySelector('[data-field-results]');
+  let lastPreviewStates = '';
   function renderOverview() {
-    if (!overview.open) return;
+    const states = Object.create(null);
     const query = search.value.trim().toLocaleLowerCase();
     const rows = document.createDocumentFragment();
     const moving = new Map(Object.entries(model?.repairs || {}).filter(([,target]) => target).map(([missing,target]) => [target,missing]));
@@ -194,6 +195,8 @@ function setupRules(form) {
       const source = moving.get(handle);
       const current = source ? model.fields[source] : rule(handle);
       const state = ['unmapped','omit'].includes(current.purpose) ? current.purpose : 'mapped';
+      states[handle] = state;
+      if (!overview.open) continue;
       if (filter.value && state !== filter.value) continue;
       const label = option.textContent.trim();
       const description = state === 'mapped'
@@ -211,6 +214,12 @@ function setupRules(form) {
       button.append(name,info);
       rows.append(button);
     }
+    const serialized = JSON.stringify(states);
+    if (serialized !== lastPreviewStates) {
+      lastPreviewStates = serialized;
+      form.dispatchEvent(new CustomEvent('nova-preview-states',{detail:states}));
+    }
+    if (!overview.open) return;
     results.replaceChildren(rows);
     overview.querySelector('[data-field-empty]').hidden = results.childElementCount > 0;
   }
@@ -519,16 +528,21 @@ function setup(form) {
 
   const status = form.querySelector('.nova-status');
   let restore = () => {};
+  let previewStates = {};
+  form.addEventListener('nova-preview-states',event => {
+    previewStates = event.detail;
+    selectTarget(false);
+  });
   let loading = false;
   form.addEventListener('submit', event => event.preventDefault());
 
-  function selectTarget() {
+  function selectTarget(reveal = true) {
     restore();
     restore = () => {};
     if (loading) return;
     frame.contentDocument?.querySelectorAll('noscript').forEach(node => { node.hidden = true; });
     const region = frame.contentDocument?.querySelector('main');
-    function matchingNodes(handle) {
+    function matchingNodes(handle,index) {
       if (!region) return [];
       if (handle === 'content_heading') {
         const normalize = text => text.trim().replace(/\s+/g, ' ');
@@ -537,16 +551,52 @@ function setup(form) {
       }
       const item = contentFields[handle];
       if (!item) return [];
-      if (item.tag === 'img') {
-        const images = [...region.querySelectorAll('.column.main img')].filter(node => (node.getAttribute('alt') || '') === item.text);
-        const exact = images.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src);
-        return exact.length ? exact : item.text ? images : [];
+      if (!index.has(item.tag)) {
+        const byText = new Map();
+        for (const node of region.querySelectorAll('.column.main '+item.tag)) {
+          if (node.childElementCount) continue;
+          const text = item.tag === 'img' ? node.getAttribute('alt') || '' : node.textContent.trim().replace(/\s+/g,' ');
+          if (!byText.has(text)) byText.set(text,[]);
+          byText.get(text).push(node);
+        }
+        index.set(item.tag,byText);
       }
-      return [...region.querySelectorAll('.column.main '+item.tag)].filter(node =>
-        node.childElementCount === 0 && node.textContent.trim().replace(/\s+/g,' ') === item.text
-        && (!item.href || node.getAttribute('href') === item.href));
+      const candidates = index.get(item.tag).get(item.text) || [];
+      if (item.tag === 'img') {
+        const exact = candidates.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src);
+        return exact.length ? exact : item.text ? candidates : [];
+      }
+      return item.href ? candidates.filter(node => node.getAttribute('href') === item.href) : candidates;
     }
-    const matches = matchingNodes(field.value);
+    const index = new Map();
+    const inventory = new Map([...field.options].map(option => [option.value,matchingNodes(option.value,index)]));
+    const matches = inventory.get(field.value);
+    const marked = new Map();
+    for (const [handle,nodes] of inventory) {
+      const state = previewStates[handle];
+      if (!state || nodes.length !== 1) continue;
+      const node = nodes[0];
+      const previous = marked.get(node);
+      if (!previous || previous === 'unmapped') marked.set(node,state);
+      else if (state !== 'unmapped' && state !== previous) marked.set(node,'mixed');
+    }
+    if (region && !region.ownerDocument.querySelector('style[data-nova-preview-styles]')) {
+      const style = region.ownerDocument.createElement('style');
+      style.dataset.novaPreviewStyles = '';
+      style.textContent = `
+        [data-nova-preview-mark] { cursor:crosshair!important; outline-offset:2px!important }
+        [data-nova-preview-mark="unmapped"] { outline:1px dashed #8511d9!important }
+        [data-nova-preview-mark="mapped"] { outline:2px solid #2e9e50!important }
+        [data-nova-preview-mark="omit"] { outline:2px dashed #b42318!important; opacity:.5!important }
+        [data-nova-preview-mark="mixed"] { outline:3px double #875d00!important }
+        [data-nova-preview-mark]:hover:not([data-nova-preview-mark="selected"]) { outline:2px dashed #8511d9!important; outline-offset:3px!important }
+        [data-nova-preview-mark="selected"] { outline:3px solid #8511d9!important; outline-offset:4px!important }`;
+      region.ownerDocument.head.append(style);
+    }
+    if (matches?.length === 1) marked.set(matches[0],'selected');
+    form.querySelector('[data-preview-mixed]').hidden = ![...marked.values()].includes('mixed');
+    for (const [node,state] of marked) node.dataset.novaPreviewMark = state;
+    restore = () => { for (const node of marked.keys()) delete node.dataset.novaPreviewMark; };
     if (region && !region.dataset.novaBound) {
       region.dataset.novaBound = 'true';
       region.addEventListener('click', event => {
@@ -556,8 +606,9 @@ function setup(form) {
           status.textContent = 'Loading fields for this CMS page…';
           return;
         }
+        const clickIndex = new Map();
         const handles = ['content_heading', ...Object.keys(contentFields)].filter(handle => {
-          const nodes = matchingNodes(handle);
+          const nodes = matchingNodes(handle,clickIndex);
           return nodes.length === 1 && nodes[0].contains(event.target);
         });
         if (handles.length === 2
@@ -578,10 +629,11 @@ function setup(form) {
       const target = matches[0];
       const outline = target.style.outline;
       target.style.outline = '3px solid #8511d9';
-      restore = () => { target.style.outline = outline; };
+      const clearMarks = restore;
+      restore = () => { clearMarks(); target.style.outline = outline; };
       status.textContent = 'Highlighted ' + field.selectedOptions[0].textContent.trim() + '.';
       const offset = target.getBoundingClientRect().top;
-      if (offset < 0 || offset > frame.clientHeight - 40) frame.contentWindow.scrollBy(0, offset - 32);
+      if (reveal && (offset < 0 || offset > frame.clientHeight - 40)) frame.contentWindow.scrollBy(0, offset - 32);
     } else {
       status.textContent = region
         ? 'This field has no unique visible target on the example page. Use the field list to configure its mapping.'
