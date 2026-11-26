@@ -214,6 +214,18 @@ try {
         throw new RuntimeException('A withdrawn attempt lost its evidence or resent a receipt.');
     }
     echo "A withdrawn attempt retained its snapshot and pending receipt without resending.\n";
+    $conflict = ['id'=>'00000000-0000-4000-8000-0000000000cc','url'=>$delivery['url'].'-conflict']+$delivery;
+    touch($historyFile.'.conflict');
+    try { $apply($conflict); throw new LogicException('Accepted a conflicting receipt.'); }
+    catch (\InSpace\Nova\ServiceReadError $e) { if ($e->getCode() !== 409) { throw $e; } }
+    $confirmedId = $apply($conflict);
+    $history = json_decode(file_get_contents($historyFile),true,flags:JSON_THROW_ON_ERROR);
+    $events = array_values(array_filter($history,fn ($event)=>$event['delivery_id'] === $conflict['id']));
+    if (array_column($events,'kind') !== ['received_complete','publication_succeeded','publication_succeeded']
+        || $events[1] !== $events[2] || (string)$confirmedId !== $events[1]['publication']['native']['id']) {
+        throw new RuntimeException('Resolving the receipt conflict changed the saved native identity or receipt.');
+    }
+    echo "A conflict after the native save retained the same page and receipt on resume.\n";
     $private = $dir.'/var/nova-private';
     $webSecret = bin2hex(random_bytes(32));
     \InSpace\Nova\Connection::handle($private,(string)$services->get(\Magento\Framework\App\DeploymentConfig::class)->get('crypt/key'),$settings+[
@@ -262,6 +274,10 @@ try {
             throw new RuntimeException('The receipt did not identify the mapped Magento review page.');
         }
         $state = \InSpace\Nova\Connection::handle($private,(string)$services->get(\Magento\Framework\App\DeploymentConfig::class)->get('crypt/key'),[]);
+        $blocked = array_column($state['failed_deliveries'],null,'id')['00000000-0000-4000-8000-0000000000dc'] ?? [];
+        if (($blocked['block_reason'] ?? null) !== 'remote_identity_conflict' || !$blocked['blocked'] || $blocked['failures'] !== 1) {
+            throw new RuntimeException('HTTP 412 did not block the conflicting delivery on its first fetch.');
+        }
         $goneId = '00000000-0000-4000-8000-0000000000de';
         $goneLogs = array_values(array_filter($state['log'],fn ($row)=>$row['id'] === $goneId));
         if (count($goneLogs) !== 1 || $goneLogs[0]['message'] !== 'Delivery superseded by posting-service (HTTP 410)'
@@ -274,6 +290,8 @@ try {
         proc_close($web);
     }
 } finally {
+    $conflictPage = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug.'-conflict')->getFirstItem();
+    if ($conflictPage->getId() && !$conflictPage->isActive() && $conflictPage->getIdentifier() === $slug.'-conflict') { $pages->deleteById($conflictPage->getId()); }
     $webPage = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug.'-http')->getFirstItem();
     if ($webPage->getId() && !$webPage->isActive() && $webPage->getIdentifier() === $slug.'-http') { $pages->deleteById($webPage->getId()); }
     $publicPage = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug.'-public')->getFirstItem();
