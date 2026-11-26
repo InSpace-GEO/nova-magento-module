@@ -70,7 +70,7 @@ try {
         $authority['template']['definition']['fields'][] = $delivery['configuration']['fields'][] = $part;
         $authority['targets'][$name] = $target;
     }
-    $delivery['content'] += ['lead'=>'Meet','tail'=>'vóór montage.'];
+    $delivery['content'] += ['lead'=>'Meet','tail'=>'vÃ³Ã³r montage.'];
     $folder = $dir.'/templates/'.hash('sha256',json_encode([$origin,$site],JSON_THROW_ON_ERROR));
     mkdir($folder,0700,true);
     file_put_contents($folder.'/'.$template.'-1.json',json_encode($authority,JSON_THROW_ON_ERROR));
@@ -140,7 +140,7 @@ try {
     $history = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);
     $publication = end($history)['publication'];
     if (!$publicPage->isActive() || !str_contains($guest,'<h2>Lokale inspectie</h2>') || $publicRun() !== $publicId
-        || !str_contains($guest,'Meet <strong class="measure">hoogte &amp; breedte</strong> vóór montage.')
+        || !str_contains($guest,'Meet <strong class="measure">hoogte &amp; breedte</strong> vÃ³Ã³r montage.')
         || $publication['cms_status'] !== 'enabled' || $publication['url_status'] !== 'final' || $publication['url'] !== $publish['url']) {
         throw new RuntimeException('Public storefront, page identity or publication receipt mismatch.');
     }
@@ -197,7 +197,61 @@ try {
         throw new RuntimeException('The collision did not retain its failure receipt across retries.');
     }
     echo "An occupied destination reported one stable failure event and replayed its acknowledgment.\n";
+    $private = $dir.'/var/nova-private';
+    $webSecret = bin2hex(random_bytes(32));
+    \InSpace\Nova\Connection::handle($private,(string)$services->get(\Magento\Framework\App\DeploymentConfig::class)->get('crypt/key'),$settings+[
+        'token'=>'local-receipt-test','webhook_secret'=>$webSecret]);
+    $webFolder = $private.'/templates/'.basename($folder);
+    mkdir($webFolder,0700,true);
+    copy($folder.'/'.$template.'-1.json',$webFolder.'/'.$template.'-1.json');
+    $webDelivery = ['id'=>'00000000-0000-4000-8000-0000000000ed','url'=>$delivery['url'].'-http']+$delivery;
+    file_put_contents($dir.'/history.snapshot',json_encode($webDelivery,JSON_THROW_ON_ERROR));
+    $offset = count(json_decode(file_get_contents($historyFile),true,flags:JSON_THROW_ON_ERROR));
+    $socket = stream_socket_server('tcp://127.0.0.1:0');
+    $address = stream_socket_get_name($socket,false);
+    fclose($socket);
+    // Magento accepts directory overrides through bootstrap parameters. Both PHP processes need the same private store.
+    file_put_contents($dir.'/isolate.php', "<?php \$_SERVER['MAGE_DIRS']['var']['path'] = __DIR__.'/var';");
+    file_put_contents($dir.'/fixture.ini','auto_prepend_file="'.$dir.'/isolate.php"');
+    $scan = (getenv('PHP_INI_SCAN_DIR') ?: '').PATH_SEPARATOR.$dir;
+    $web = proc_open([PHP_BINARY,'-S',$address,'-t','/app/pub'],
+        [1=>['file',$dir.'/web.log','a'],2=>['file',$dir.'/web.log','a']],$pipes,'/app',['PHP_INI_SCAN_DIR'=>$scan]+getenv());
+    try {
+        for ($i=0;$i<100;$i++) {
+            if ($probe=@stream_socket_client('tcp://'.$address)) { fclose($probe); break; }
+            usleep(20000);
+        }
+        $body = json_encode(['event'=>'content.ready','content_id'=>'13','site'=>$site,'version'=>1],JSON_THROW_ON_ERROR);
+        $timestamp = time();
+        $signature = hash_hmac('sha256',$timestamp.'.'.$body,$webSecret);
+        $request = curl_init('http://'.$address.'/index.php/novaposting/posting/ready');
+        curl_setopt_array($request,[CURLOPT_POSTFIELDS=>$body,CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>30,
+            CURLOPT_HTTPHEADER=>['Content-Type: application/json','Host: 127.0.0.1:18753','X-Nova-Timestamp: '.$timestamp,'X-Nova-Signature: sha256='.$signature]]);
+        $response = curl_exec($request);
+        if (curl_getinfo($request,CURLINFO_RESPONSE_CODE) !== 202 || empty(json_decode((string)$response,true)['wake_accepted'])) {
+            throw new RuntimeException('Magento did not acknowledge the signed HTTP notification (HTTP '.curl_getinfo($request,CURLINFO_RESPONSE_CODE).').');
+        }
+        $wake = \InSpace\Nova\ReadyWake::path($private,$origin,$site);
+        for ($i=0;$i<200 && \InSpace\Nova\ReadyWake::pending($wake);$i++) { usleep(100000); }
+        $events = array_slice(json_decode(file_get_contents($historyFile),true,flags:JSON_THROW_ON_ERROR),$offset);
+        if (array_column($events,'kind') !== ['received_complete','publication_succeeded']
+            || array_unique(array_column($events,'delivery_id')) !== [$webDelivery['id']]
+            || \InSpace\Nova\ReadyWake::pending($wake)) {
+            throw new RuntimeException('The signed HTTP notification did not finish the draft and receipt.');
+        }
+        $webPage = $pages->getById($events[1]['publication']['native']['id']);
+        if ($webPage->isActive() || $webPage->getIdentifier() !== $slug.'-http'
+            || !str_contains($webPage->getContent(),'Lokale inspectie')) {
+            throw new RuntimeException('The receipt did not identify the mapped Magento review page.');
+        }
+        echo "Magento acknowledged a signed HTTP notification and fetched, wrote and reported the disabled CMS page.\n";
+    } finally {
+        proc_terminate($web);
+        proc_close($web);
+    }
 } finally {
+    $webPage = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug.'-http')->getFirstItem();
+    if ($webPage->getId() && !$webPage->isActive() && $webPage->getIdentifier() === $slug.'-http') { $pages->deleteById($webPage->getId()); }
     $publicPage = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier',$slug.'-public')->getFirstItem();
     if ($publicPage->getId() && $publicPage->getIdentifier() === $slug.'-public') { $pages->deleteById($publicPage->getId()); }
     proc_terminate($service);
