@@ -25,7 +25,7 @@ final class CategoryDraftWriter
         private PageFactory $pages
     ) {}
 
-    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier, bool $publish = false): string
+    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier, bool $publish = false, bool $allowLiveUpdates = false, ?bool &$active = null): string
     {
         $design = $plan['example'] ?? [];
         $parentId = $design['parent_id'] ?? 0;
@@ -69,15 +69,27 @@ final class CategoryDraftWriter
         $file = $directory.'/'.hash('sha256',json_encode([$store,$identifier],JSON_THROW_ON_ERROR));
         $identity = [$plan['origin'] ?? null,$delivery['site_id'],$delivery['client_id'],$delivery['domain_id'],$delivery['url_id'],
             $delivery['id'],$delivery['content_item_version_id'],$delivery['source_sha256']];
+        $owner = [...array_slice($identity,0,5),$delivery['content_item_id']];
+        $version = $delivery['version_number'];
         $lock = fopen($file.'.lock','c');
         if (!$lock || !flock($lock,LOCK_EX)) { throw new RuntimeException('Cannot lock category destination.'); }
         try {
             if (is_file($file)) {
                 $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
-                if (($record['identity'] ?? null) !== $identity || empty($record['category_id']) || ($record['publish'] ?? false) !== $publish) {
+                if (empty($record['category_id']) || (isset($record['owner']) && $record['owner'] !== $owner)) {
                     throw new RuntimeException('A previous reservation for this category URL requires review.');
                 }
                 $id = $record['category_id'];
+                $updating = $record['identity'] !== $identity || isset($record['pending']);
+                if ($updating && (($record['owner'] ?? null) !== $owner || $version <= $record['version']
+                    || $identity[6] === $record['identity'][6] || empty($record['complete'])
+                    || (isset($record['pending']) && $record['pending']['identity'] !== $identity))) {
+                    throw new RuntimeException('The category delivery is stale or belongs to another update.');
+                }
+                if (!$updating && (isset($record['version']) && $version !== $record['version']
+                    || ($record['requested_publish'] ?? $record['publish'] ?? false) !== $publish)) {
+                    throw new RuntimeException('The retained category delivery changed.');
+                }
             } else {
                 if ($this->rewrites->findOneByData(['store_id'=>$store,'request_path'=>$identifier])
                     || $this->pages->create()->getCollection()->addStoreFilter($store)->addFieldToFilter('identifier',$identifier)->getSize()
@@ -87,24 +99,32 @@ final class CategoryDraftWriter
                 DraftWriter::record($file,['identity'=>$identity]);
                 $this->resource->save($category);
                 $id = (string)$category->getId();
-                $record = ['identity'=>$identity,'category_id'=>$id,'publish'=>$publish];
+                $record = ['identity'=>$identity,'category_id'=>$id,'publish'=>$publish,'owner'=>$owner,'version'=>$version];
                 DraftWriter::record($file,$record);
             }
             $saved = $this->factory->create()->setStoreId($store);
             $this->resource->load($saved,$id);
-            if ((!$publish && $saved->getIsActive()) || (int)$saved->getParentId() !== $parentId
+            if ((int)$saved->getParentId() !== $parentId
                 || $this->paths->getUrlPathWithSuffix($saved,$store) !== $identifier
                 || (string)$saved->getPageLayout() !== $design['page_layout']
                 || (string)$saved->getDisplayMode() !== $design['display_mode']
                 || (int)$saved->getLandingPage() !== (int)$design['landing_block_id']) {
                 throw new RuntimeException('Could not verify the native draft category status and URL.');
             }
-            foreach ($fields as $handle) {
-                if ((string)$saved->getData($handle) !== (string)$category->getData($handle)) {
-                    throw new RuntimeException('Could not verify category field '.$handle.'.');
+            $requested = $publish;
+            if (!empty($updating)) {
+                $existing = $saved->getIsActive() ? 'publish' : 'draft';
+                $publish = PublicationPolicy::resolve($delivery,$existing,$existing) === 'publish';
+                if (($saved->getIsActive() || $publish) && !$allowLiveUpdates) {
+                    throw new RuntimeException('This connection does not allow live category updates.');
+                }
+            } else {
+                $publish = $record['publish'] ?? false;
+                if (!$publish && $saved->getIsActive()) {
+                    throw new RuntimeException('The draft category was enabled outside NOVA.');
                 }
             }
-            if ($publish) {
+            if ($publish || !empty($updating)) {
                 $default = $this->factory->create()->setStoreId(0);
                 $this->resource->load($default,$id);
                 if ($default->getIsActive()) {
@@ -115,6 +135,49 @@ final class CategoryDraftWriter
                     || (int)$route->getRedirectType() !== 0 || $route->getTargetPath() !== 'catalog/category/view/id/'.$id) {
                     throw new RuntimeException('The storefront URL no longer points to the delivered category.');
                 }
+            }
+            if (!empty($updating)) {
+                $after = array_intersect_key($values,$plan['values']);
+                $before = [];
+                foreach ($after as $field=>$value) {
+                    if (!$this->resource->getAttribute($field)->isScopeStore()) {
+                        throw new RuntimeException('Category field cannot be updated in one store view.');
+                    }
+                    $before[$field] = (string)$saved->getData($field);
+                }
+                if (!isset($record['pending'])) {
+                    $record['pending'] = ['identity'=>$identity,'before'=>$before,'after'=>$after,
+                        'was_active'=>(bool)$saved->getIsActive(),'active'=>$publish,'version'=>$version];
+                    DraftWriter::record($file,$record);
+                }
+                $pending = $record['pending'];
+                if ($after !== $pending['after'] || $version !== $pending['version'] || $publish !== $pending['active']) {
+                    throw new RuntimeException('The pending category update changed.');
+                }
+                if ($before !== $after || (bool)$saved->getIsActive() !== $publish) {
+                    if ($before !== $pending['before'] || (bool)$saved->getIsActive() !== $pending['was_active']) {
+                        throw new RuntimeException('The category changed during update recovery.');
+                    }
+                    $saved->addData($after)->setIsActive($publish);
+                    $this->resource->save($saved);
+                    $this->resource->load($saved,$id);
+                }
+                if ((bool)$saved->getIsActive() !== $publish) {
+                    throw new RuntimeException('Could not verify category visibility after the update.');
+                }
+                $record['verified'] = $after;
+                $record['identity'] = $identity;
+                $record['version'] = $version;
+                $record['publish'] = $publish;
+                $record['requested_publish'] = $requested;
+                unset($record['pending']);
+            }
+            foreach ($record['verified'] ?? array_intersect_key($values,array_flip($fields)) as $handle=>$expected) {
+                if ((string)$saved->getData($handle) !== (string)$expected) {
+                    throw new RuntimeException('Could not verify category field '.$handle.'.');
+                }
+            }
+            if ($publish) {
                 if (!$saved->getIsActive()) {
                     if (!empty($record['published'])) {
                         throw new RuntimeException('The delivered category was disabled after publication.');
@@ -126,11 +189,15 @@ final class CategoryDraftWriter
                         throw new RuntimeException('Could not verify category publication in the destination store.');
                     }
                 }
-                if (empty($record['published'])) {
-                    $record['published'] = true;
-                    DraftWriter::record($file,$record);
-                }
+                $record['published'] = true;
             }
+            if (empty($record['complete']) || !empty($updating)) {
+                $record['complete'] = true;
+                $record['owner'] = $owner;
+                $record['version'] = $version;
+                DraftWriter::record($file,$record);
+            }
+            $active = $publish;
             return (string)$id;
         } finally { flock($lock,LOCK_UN); fclose($lock); }
     }

@@ -9,7 +9,7 @@
         <label>Website identifier (UUID)<input name="site_id" required></label>
         <label>Website access token<input type="password" name="token" autocomplete="new-password"></label>
         <label>Posting user<input name="posting_username"></label>
-        <label>Webhook publication mode<select name="publication_mode"><option value="draft">Accept draft deliveries only</option><option value="delivery">Allow deliveries to publish new CMS pages</option><option value="delivery_updates">Allow deliveries to publish and update NOVA pages</option></select></label>
+        <label>Webhook publication mode<select name="publication_mode"><option value="draft">Accept draft deliveries only</option><option value="delivery">Allow deliveries to publish new pages and categories</option><option value="delivery_updates">Allow deliveries to publish and update NOVA pages and categories</option></select></label>
         <label>Ready webhook notification URL<input readonly value="<?= $block->escapeUrl($block->readyUrl()) ?>"></label>
         <label>Notification signing secret<input type="password" name="webhook_secret" autocomplete="new-password"></label>
         <button type="submit" class="nova-button nova-button-primary">Save connection</button>
@@ -50,7 +50,7 @@
   <?= $block->getBlockHtml('formkey') ?>
   <div class="nova-controls">
     <label class="nova-example-picker">Example CMS page<select name="page_id" required>
-      <option value="">Choose a CMS page…</option>
+      <option value="">Choose a CMS pageâ€¦</option>
       <?php foreach ($block->getPages() as $page): ?>
         <option value="<?= (int) $page->getId() ?>" data-stores="<?= $escaper->escapeHtmlAttr(implode(',',array_map('intval',(array)$page->getStoreId()))) ?>" data-identifier="<?= $escaper->escapeHtmlAttr((string)$page->getIdentifier()) ?>" data-heading="<?= $escaper->escapeHtmlAttr((string)$page->getContentHeading()) ?>"><?= $escaper->escapeHtml($page->getTitle() . ' (' . $page->getIdentifier() . ')') ?></option>
       <?php endforeach ?>
@@ -76,8 +76,8 @@
   <div class="nova-preview">
   <div class="nova-toolbar"><h3>Page preview</h3>
     <div class="nova-preview-sizes" role="group" aria-label="Preview viewport">
-      <button type="button" data-preview-size="desktop" aria-pressed="true">Desktop · 1440 px</button>
-      <button type="button" data-preview-size="mobile" aria-pressed="false">Mobile · 390 px</button>
+      <button type="button" data-preview-size="desktop" aria-pressed="true">Desktop Â· 1440 px</button>
+      <button type="button" data-preview-size="mobile" aria-pressed="false">Mobile Â· 390 px</button>
     </div>
   </div>
   <div class="nova-viewport"><iframe title="Selected page preview" sandbox="allow-same-origin"></iframe></div>

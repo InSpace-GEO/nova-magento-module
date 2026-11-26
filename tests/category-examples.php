@@ -60,6 +60,11 @@ try {
         $writer->create($directory,['url'=>$base.'/demo-etalagegids.html']+$delivery,$plan,(string)$actor->getId());
         throw new LogicException('Accepted the existing category.');
     } catch (\InSpace\Nova\DestinationOccupied $expected) {}
+    $revision = ['version_number'=>2,'content_item_version_id'=>'16','id'=>'00000000-0000-4000-8000-000000000007']+$delivery;
+    $revised = ['values'=>['description'=>'Concept bijgewerkt']]+$plan;
+    if ($writer->create($directory,$revision,$revised,(string)$actor->getId(),true,false,false,$active) !== $categoryId || $active) {
+        throw new RuntimeException('Updating a draft changed its identity or enabled it.');
+    }
     echo "Inactive native category, field mapping, omission, layout, replay and collision checks passed.\n";
 } finally {
     $cleanup = $repository->get($categoryId,0);
@@ -92,6 +97,36 @@ try {
     if (!preg_match('/^HTTP\/\S+ 200\b/',$http_response_header[0] ?? '') || !str_contains($body,'Seizoensadvies')) {
         throw new RuntimeException('Published category is missing from the anonymous storefront.');
     }
+    $edited = $services->get(\Magento\Catalog\Model\CategoryFactory::class)->create()->setStoreId($id);
+    $categoryResource->load($edited,$categoryId);
+    $edited->setMetaDescription('Editorial SEO');
+    $categoryResource->save($edited);
+    $next = ['version_number'=>2,'content_item_version_id'=>'16','id'=>'00000000-0000-4000-8000-000000000009',
+        'publication_status'=>'draft','source_sha256'=>str_repeat('b',64)]+$delivery;
+    $nextPlan = ['values'=>['name'=>'Nieuw seizoensadvies']]+$plan;
+    try {
+        $writer->create($directory,$next,$nextPlan,(string)$actor->getId(),true,true,false);
+        throw new LogicException('Updated a live category without permission.');
+    } catch (RuntimeException $expected) {
+        if ($expected->getMessage() !== 'This connection does not allow live category updates.') { throw $expected; }
+    }
+    foreach ([$next,$next] as $attempt) {
+        $result = $writer->create($directory,$attempt,$nextPlan,(string)$actor->getId(),true,true,true,$active);
+        if (!$active || $result !== $categoryId || $categoryResource->getAttributeRawValue($categoryId,'name',$id) !== 'Nieuw seizoensadvies'
+            || $categoryResource->getAttributeRawValue($categoryId,'name',0) !== 'Seizoensadvies'
+            || $categoryResource->getAttributeRawValue($categoryId,'meta_description',$id) !== 'Editorial SEO') {
+            throw new RuntimeException('Category update changed native identity, visibility, default name or editorial SEO.');
+        }
+    }
+    foreach ([$delivery,['content_item_id'=>'177','version_number'=>3]+$next] as $invalid) {
+        try {
+            $writer->create($directory,$invalid,$nextPlan,(string)$actor->getId(),true,true,true);
+            throw new LogicException('Accepted a stale or foreign category delivery.');
+        } catch (RuntimeException $expected) {
+            if (!str_contains($expected->getMessage(),'stale') && !str_contains($expected->getMessage(),'reservation')) { throw $expected; }
+        }
+    }
+    echo "Store-scoped category update, live permissions, replay, editor metadata and stale/foreign delivery checks passed.\n";
     echo "Opt-in publication, store-view isolation, replay and anonymous category URL passed.\n";
 } finally {
     $repository->delete($repository->get($categoryId,0));

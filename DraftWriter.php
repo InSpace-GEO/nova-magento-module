@@ -107,9 +107,7 @@ final class DraftWriter
             if ($this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
                 throw new RuntimeException('This URL belongs to a Magento storefront route.');
             }
-            $categoryId = $this->categoryDrafts->create($directory,$delivery,$plan,$storeId,$identifier,$publish);
-            $active = $publish;
-            return $categoryId;
+            return $this->categoryDrafts->create($directory,$delivery,$plan,$storeId,$identifier,$publish,$allowLiveUpdates,$active);
         }
         [$scope,$exampleId] = $plan['scope'];
         $stores = $scope;
