@@ -752,11 +752,26 @@ function setup(form) {
     }
   }
 
+  const storeLabel = form.querySelector('[data-preview-store]');
+  const store = storeLabel.querySelector('select');
+  const allStores = [...store.options];
+  function updateStoreList() {
+    const assigned = (entry.selectedOptions[0]?.dataset.stores || '').split(',');
+    const views = allStores.filter(option => assigned.includes('0') || assigned.includes(option.value));
+    const current = views.find(option => option.value === store.value) || views.find(option => option.dataset.default === '1') || views[0];
+    store.replaceChildren(...views);
+    if (current) store.value = current.value;
+    storeLabel.hidden = views.length < 2;
+    load();
+  }
   function load() {
     restore();
     restore = () => {};
-    const url = entry.selectedOptions[0]?.dataset.url;
-    if (!url || new URL(url, location.href).origin !== location.origin) {
+    const base = store.selectedOptions[0]?.dataset.base;
+    const identifier = entry.selectedOptions[0]?.dataset.identifier;
+    const shared = base && allStores.some(option => option.value !== store.value && option.dataset.base === base);
+    const url = base && identifier ? new URL(base + identifier.replace(/^\/+/, ''),location.href) : null;
+    if (!url || url.origin !== location.origin) {
       frame.removeAttribute('src');
       frame.hidden = true;
       resizePreview();
@@ -766,10 +781,12 @@ function setup(form) {
     frame.hidden = false;
     status.textContent = 'Loading the selected page…';
     loading = true;
-    frame.src = url;
+    if (shared) url.searchParams.set('___store',store.selectedOptions[0].dataset.code);
+    frame.src = url.href;
   }
 
-  entry.addEventListener('change', load);
+  entry.addEventListener('change', updateStoreList);
+  store.addEventListener('change',load);
   field.addEventListener('change', selectTarget);
   frame.addEventListener('load', () => {
     resizePreview();
@@ -787,7 +804,7 @@ function setup(form) {
     }
     selectTarget();
   });
-  load();
+  updateStoreList();
 }
   return function (config, form) { setup(form); setupWizard(form.closest('[data-nova-wizard]')); };
 });

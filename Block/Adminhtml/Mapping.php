@@ -24,6 +24,18 @@ class Mapping extends Template
         return $store ? rtrim($store->getBaseUrl(),'/').'/novaposting/posting/ready' : '';
     }
 
+    public function previewStores(): array
+    {
+        $views = [];
+        $defaultId = (int)$this->stores->getDefaultStoreView()?->getId();
+        foreach ($this->stores->getStores() as $store) {
+            if (!$store->isActive()) { continue; }
+            $views[(int)$store->getId()] = ['name'=>$store->getName(),'code'=>$store->getCode(),'base'=>rtrim($store->getBaseUrl(),'/').'/',
+                'default'=>(int)$store->getId() === $defaultId];
+        }
+        return $views;
+    }
+
     public function previewUrl($page): string
     {
         $ids = array_map('intval', (array)$page->getStoreId());
