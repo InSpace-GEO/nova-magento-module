@@ -86,6 +86,7 @@ try {
     $images = '<img data-alt="keep" src="/first.jpg" ALT=\'Old &amp; image\'><img src="/second.jpg"/><img src="/third.jpg" alt="Decorative">';
     $button = '<a class="action primary" href="/measure"><span>View <strong>instructions</strong></span></a>';
     $markup = '<p>Blank heading fixture</p>'.$anchor.$directive.$images.$button
+        .'<table><caption>Finishes</caption><tr><th scope="row">Surface</th><td colspan="2">Old care advice</td></tr></table>'
         .'<figure data-content-type="image"><figcaption data-element="caption">Print sample</figcaption></figure>'
         .'<p>Check<em class="accent"> width </em>before <strong>installation</strong>.</p>';
     $blank = $services->get(PageFactory::class)->create()->setIdentifier($slug.'-blank')->setStores([(int)$store->getId()])
@@ -119,6 +120,14 @@ try {
         throw new RuntimeException('Image caption discovery or omission changed the figure.');
     }
     $linkPlan['values'][$caption] = 'Print & colour';
+    $tableFields = array_column($inventory,'tag');
+    foreach (['caption','th','td'] as $tag) {
+        if (!in_array($tag,$tableFields,true)) { throw new RuntimeException('Missing table field: '.$tag); }
+    }
+    $tableCell = array_key_first(array_filter($inventory,fn ($field) => $field['tag'] === 'td'));
+    $tableHeader = array_key_first(array_filter($inventory,fn ($field) => $field['tag'] === 'th'));
+    $linkPlan['values'][$tableHeader] = 'Finish & texture';
+    $linkPlan['omit_on_create'][] = $tableCell;
     $inline = array_search('width',array_map(fn ($field)=>$field['text'],$inventory),true);
     $omittedInline = array_search('installation',array_map(fn ($field)=>$field['text'],$inventory),true);
     $linkPlan['values'][$inline] = 'height & width';
@@ -130,6 +139,7 @@ try {
         ['First &amp; second','<img alt="New &quot;description&quot;" src="/second.jpg"','alt=""'],$expectedLinks);
     $expectedLinks = str_replace('href="/measure"','href="/guide?size=1&amp;shape=2"',$expectedLinks);
     $expectedLinks = str_replace('>Print sample<','>Print &amp; colour<',$expectedLinks);
+    $expectedLinks = str_replace(['>Surface<','>Old care advice<'],['>Finish &amp; texture<','><'],$expectedLinks);
     $expectedLinks = str_replace(['> width <','<strong>installation</strong>'],['> height &amp; width <',''],$expectedLinks);
     if ($linkDraft->isActive() || $linkDraft->getContent() !== $expectedLinks || $pages->getById($blank->getId())->getContent() !== $markup) {
         throw new RuntimeException('Link draft or source markup mismatch.');

@@ -710,10 +710,16 @@ function setup(form) {
       const explicit = new Map();
       const handles = new Set([...field.options].map(option => option.value));
       const identified = new Set();
+      function visibleTarget(node) {
+        if (node.closest('[hidden],[aria-hidden="true"]') || (node.checkVisibility ? !node.checkVisibility({visibilityProperty:true}) : !node.getClientRects().length)) return false;
+        const style = node.ownerDocument.defaultView.getComputedStyle(node);
+        // Luma exposes table captions to assistive technology while clipping every pixel.
+        return style.clip !== 'rect(0px, 0px, 0px, 0px)';
+      }
       for (const node of region?.querySelectorAll('[data-nova-field]') || []) {
         const handle = node.dataset.novaField;
         if (!handles.has(handle)) continue;
-        if (node.closest('[hidden],[aria-hidden="true"]') || (node.checkVisibility ? !node.checkVisibility({visibilityProperty:true}) : !node.getClientRects().length)) continue;
+        if (!visibleTarget(node)) continue;
         identified.add(node);
         if (!explicit.has(handle)) explicit.set(handle,[]);
         explicit.get(handle).push(node);
@@ -721,7 +727,7 @@ function setup(form) {
       const inventory = new Map();
       for (const handle of handles) {
         const nodes = explicit.get(handle) || matchingNodes(handle,index).filter(node => !identified.has(node));
-        inventory.set(handle,explicit.has(handle) || nodes.length === 1 ? nodes : []);
+        inventory.set(handle,explicit.has(handle) || (nodes.length === 1 && visibleTarget(nodes[0])) ? nodes : []);
       }
       const owners = new Map();
       for (const [handle,nodes] of inventory) {
