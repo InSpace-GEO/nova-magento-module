@@ -111,5 +111,30 @@
 </div>
 </form>
 </section>
+<?php if ($block->canPreviewCategories()): ?>
+<section class="nova-editor" hidden>
+  <header class="nova-head"><h2>Catalog categories</h2></header>
+  <form class="nova-workspace" data-category-examples="<?= $escaper->escapeUrl($block->getUrl('nova/mapping/categories')) ?>">
+    <?= $block->getBlockHtml('formkey') ?>
+    <div class="nova-controls">
+      <div><label>Store view<select name="store_id">
+        <?php foreach ($block->previewStores() as $id=>$view): ?>
+          <option value="<?= (int)$id ?>" data-base="<?= $escaper->escapeUrl($view['base']) ?>" data-code="<?= $escaper->escapeHtmlAttr($view['code']) ?>" <?= $view['default'] ? 'selected' : '' ?>><?= $escaper->escapeHtml($view['name']) ?></option>
+        <?php endforeach ?>
+      </select></label></div>
+      <div><label>Search categories<input name="query" type="search" maxlength="200"></label>
+        <button type="submit" class="nova-button-text">Search</button></div>
+      <div><label>Example category<select name="category_id" disabled></select></label></div>
+      <p role="status"></p>
+      <dl data-category-values></dl>
+    </div>
+    <div class="nova-preview">
+      <div class="nova-toolbar"><h3>Category preview</h3></div>
+      <iframe title="Selected category preview" sandbox="allow-same-origin" hidden></iframe>
+      <a data-category-link target="_blank" rel="noopener noreferrer" hidden>Open category in storefront</a>
+    </div>
+  </form>
+</section>
+<?php endif ?>
   </div>
 </div>

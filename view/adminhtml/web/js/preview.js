@@ -1,4 +1,4 @@
-define([], function () {
+define(['InSpace_Nova/js/category-examples'], function (setupCategoryExamples) {
   'use strict';
 function setupConnection(shell) {
   const panel = shell.querySelector('[data-nova-connection]');
@@ -216,7 +216,7 @@ function setupWizard(shell) {
     const title = document.createElement('strong');
     title.textContent = name;
     const description = document.createElement('span');
-    description.textContent = form ? 'Static template · Choose an example →' : editor.querySelector('.nova-controls')?.textContent;
+    description.textContent = form?.hasAttribute('data-category-examples') ? 'Preview a catalog category →' : form ? 'Static template · Choose an example →' : editor.querySelector('.nova-controls')?.textContent;
     choice.append(title, description);
     choice.disabled = !form;
     choice.addEventListener('click', () => {
@@ -227,6 +227,10 @@ function setupWizard(shell) {
     });
     choices.append(choice);
     if (!form) continue;
+    if (form.hasAttribute('data-category-examples')) {
+      setupCategoryExamples(form,choice,preparePreviewContent);
+      continue;
+    }
     setupExampleSearch(form);
     const controls = form.querySelector('.nova-controls');
     if (!controls.querySelector('[data-next]')) {

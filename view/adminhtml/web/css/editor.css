@@ -110,3 +110,6 @@
 .nova-preview-key .nova-key-omit::before { border:2px dashed #b42318; }
 .nova-preview-key .nova-key-selected::before { border:3px solid #8511d9; }
 .nova-preview-key .nova-key-mixed::before { border:3px double #875d00; }
+
+.nova-editor [data-category-examples] iframe { width:100%; height:32rem; border:1px solid var(--nova-line); border-radius:6px; }
+.nova-editor [data-category-values] dd { margin:0 0 1em; overflow-wrap:anywhere; }

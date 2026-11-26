@@ -13,6 +13,11 @@ class Mapping extends Template
         parent::__construct($context, $data);
     }
 
+    public function canPreviewCategories(): bool
+    {
+        return $this->_authorization->isAllowed('Magento_Catalog::categories');
+    }
+
     public function getPages()
     {
         return $this->pages->create()->addFieldToSelect(['page_id','title','identifier','content_heading'])
