@@ -27,6 +27,9 @@ class Rule extends Action implements HttpPostActionInterface
         $contentFields = \InSpace\Nova\ContentFields::discover((string)$page->getContent());
         $available = array_fill_keys(['title','content_heading','meta_title','meta_description'], true)
             + array_fill_keys(array_keys($contentFields), true);
+        if (($input['operation'] ?? '') === 'read' && is_string($field) && !isset($available[$field])) {
+            $field = array_key_first($available);
+        }
         if (!$page->isActive() || !is_string($field) || !isset($available[$field])) {
             return $response->setHttpResponseCode(422)->setData(['error' => 'Select an active page and a supported field.']);
         }
