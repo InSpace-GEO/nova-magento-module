@@ -35,6 +35,32 @@ final class DraftWriter
         private \Magento\Framework\App\Route\ConfigInterface $routes
     ) {}
 
+    /** The editor can offer the parent path of an active CMS page on one identifiable storefront. */
+    public function pageRoute(\Magento\Cms\Api\Data\PageInterface $page): ?array
+    {
+        $identifier = (string)$page->getIdentifier();
+        if (!preg_match('~^([a-z0-9_-]+(?:/[a-z0-9_-]+)*)/[a-z0-9_-]+$~D',$identifier,$match)
+            || $this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) { return null; }
+        $assigned = array_map('intval',(array)$page->getStoreId());
+        $views = array_filter($this->stores->getStores(),static fn ($store)=>$store->isActive() &&
+            (in_array(0,$assigned,true) || in_array((int)$store->getId(),$assigned,true)));
+        if (count($views) !== 1) { return null; }
+        $store = reset($views);
+        $base = parse_url($store->getBaseUrl('link',false),PHP_URL_PATH) ?? '/';
+        $secure = parse_url($store->getBaseUrl('link',true),PHP_URL_PATH) ?? '/';
+        if ($base !== $secure || !preg_match('~^/(?:[A-Za-z0-9_-]+/)*(?:index\.php/)?$~D',$base)
+            || $this->hasForeignRewrite((int)$store->getId(),$identifier,(string)$page->getId())) { return null; }
+        $prefix = $base.$match[1].'/';
+        return strlen($prefix) <= 512 ? ['path_prefix'=>$prefix,'installation_path'=>$base] : null;
+    }
+
+    private function hasForeignRewrite(int $storeId,string $identifier,string $pageId): bool
+    {
+        $rewrite = $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier]);
+        return $rewrite && ($rewrite->getEntityType() !== 'cms-page' || (string)$rewrite->getEntityId() !== $pageId
+            || (int)$rewrite->getRedirectType() !== 0 || $rewrite->getTargetPath() !== 'cms/page/view/page_id/'.$pageId);
+    }
+
     public function create(string $directory, array $delivery, array $plan, string $actorId, bool $verify = false, bool $allowPublish = false, bool $allowLiveUpdates = false, ?bool &$active = null): string
     {
         foreach (['client_id','domain_id','url_id','content_item_id','content_item_version_id'] as $key) {
@@ -115,9 +141,7 @@ final class DraftWriter
                     if ($saved->getIdentifier() !== $identifier || array_map('intval',(array)$saved->getStoreId()) !== [$storeId]) {
                         throw new RuntimeException('The page identifier or store assignment changed.');
                     }
-                    $rewrite = $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>$identifier]);
-                    if ($rewrite && ($rewrite->getEntityType() !== 'cms-page' || (string)$rewrite->getEntityId() !== (string)$saved->getId()
-                        || (int)$rewrite->getRedirectType() !== 0 || $rewrite->getTargetPath() !== 'cms/page/view/page_id/'.$saved->getId())) {
+                    if ($this->hasForeignRewrite($storeId,$identifier,(string)$saved->getId())) {
                         throw new RuntimeException('Another URL rewrite owns the page route.');
                     }
                     if ($this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {

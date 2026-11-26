@@ -117,7 +117,7 @@ try {
         throw new RuntimeException('Incorrect receipt identity, order or native evidence.');
     }
     echo "Receipt retries replayed both events around one verified native draft.\n";
-    $publish = ['id'=>'00000000-0000-4000-8000-000000000088','url'=>$delivery['url'].'-public','publication_status'=>'publish']+$delivery;
+    $publish = ['id'=>'00000000-0000-4000-8000-000000000088','url'=>$base.'/wandadvies/'.$slug.'-public','publication_status'=>'publish']+$delivery;
     $publicBytes = json_encode($publish,JSON_THROW_ON_ERROR);
     $publicRun = fn (&$receipt = null) => \InSpace\Nova\Connection::deliverDraft($dir,$key,$origin,$site,$publicBytes,(string)$actor->getId(),$attempt,'"'.hash('sha256',$publicBytes).'"',$writer,true,$receipt);
     $settings = ['operation'=>'save','base_url'=>$origin,'site_id'=>$site,'posting_user_id'=>(string)$actor->getId()];
@@ -132,6 +132,9 @@ try {
         throw new RuntimeException('The worker result did not retain the acknowledged native publication on replay.');
     }
     $publicPage = $pages->getById($publicId);
+    if ($writer->pageRoute($publicPage)['path_prefix'] !== (parse_url($base,PHP_URL_PATH) ?? '').'/wandadvies/' || $writer->pageRoute($example) !== null) {
+        throw new RuntimeException('The published nested route or the root-level example was misidentified.');
+    }
     $guest = file_get_contents('http://127.0.0.1'.parse_url($publish['url'],PHP_URL_PATH),false,
         stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
     $history = json_decode(file_get_contents($dir.'/history'),true,flags:JSON_THROW_ON_ERROR);

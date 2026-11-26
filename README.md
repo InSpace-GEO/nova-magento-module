@@ -50,6 +50,8 @@ Use `docker compose stop` and `docker compose start` for an existing installatio
 
 ## Delivery compatibility
 
+For a nested CMS page, **Sync for /…/** registers a template for the page’s parent path and the selected NOVA content type. The content-type default continues to handle other paths. The editor offers this action when the example identifies one active store view, the secure and ordinary base paths agree, and Magento can serve the native CMS route. Try **Een wandkleur kiezen** in the local installation. Its **Sync for /index.php/wandadvies/** action includes the storefront’s configured front controller. A conflicting assignment for the same prefix requires review.
+
 The mapping editor identifies supported storefront elements by their role and position, such as **H2 heading 1** and **Link 2 URL**. The editor includes the example copy beside each label and highlights unique matches. SEO and ambiguous fields can be selected from the field list. Synchronizing sends the structural labels to posting-service and retains each confirmed revision for deliveries that already reference it.
 
 A signed ready notification starts discovery and processing of supported CMS page deliveries. Multilingual writes and media imports remain open. Run `docker compose exec -T web sh /extension/dev/sync-module.sh` after editing the local module. The [WordPress parity scenarios](docs/wordpress-parity.md) describe the broader acceptance criteria.

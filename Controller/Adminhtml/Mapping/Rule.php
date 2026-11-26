@@ -13,7 +13,7 @@ class Rule extends Action implements HttpPostActionInterface
 {
     public const ADMIN_RESOURCE = 'Magento_Cms::save';
 
-    public function __construct(Context $context, private PageRepositoryInterface $pages, private DirectoryList $directories, private JsonFactory $json, private \Magento\Framework\App\DeploymentConfig $config)
+    public function __construct(Context $context, private PageRepositoryInterface $pages, private DirectoryList $directories, private JsonFactory $json, private \Magento\Framework\App\DeploymentConfig $config, private \InSpace\Nova\DraftWriter $writer)
     {
         parent::__construct($context);
     }
@@ -40,16 +40,21 @@ class Rule extends Action implements HttpPostActionInterface
         $key = (string)$this->config->get('crypt/key');
         $scope = [$stores, (int)$page->getId()];
         try {
+            $route = $this->writer->pageRoute($page);
             if (($input['operation'] ?? '') === 'sync') {
                 if (!$this->_authorization->isAllowed('Magento_Config::config')) { return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']); }
                 $projection = \InSpace\Nova\Connection::layout($directory,$key,$scope,$field,
                     ['operation'=>'project','name'=>$page->getTitle()]+$input,$available,$labels);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
                 $projection['example'] = \InSpace\Nova\DraftWriter::captureExample($page);
+                if (isset($input['syncPrefix'])) {
+                    if (!$route || $input['syncPrefix'] !== $route['path_prefix']) { throw new \RuntimeException('The CMS page path changed. Reload the layout before synchronizing.'); }
+                    $projection['route'] = $route;
+                }
                 return $response->setData(\InSpace\Nova\Connection::syncLayout($directory,$key,$scope,$projection));
             }
             foreach ($labels as $handle=>$label) { $contentFields[$handle]['templateLabel'] = $label; }
-            return $response->setData(\InSpace\Nova\Connection::layout($directory,$key,$scope,$field,$input,$available) + ['contentFields'=>$contentFields]);
+            return $response->setData(\InSpace\Nova\Connection::layout($directory,$key,$scope,$field,$input,$available) + ['contentFields'=>$contentFields,'pagePrefix'=>$route['path_prefix'] ?? null]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error' => $error->getMessage()]);
         }

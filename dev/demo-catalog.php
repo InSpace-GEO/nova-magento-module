@@ -22,6 +22,8 @@ $categories = $services->get(CategoryRepositoryInterface::class);
 $products = $services->get(ProductRepositoryInterface::class);
 $root = $categories->get($store->getRootCategoryId(), 0);
 foreach ([
+    ['wandadvies/kleur-kiezen', 'Een wandkleur kiezen', '1column', 'Beoordeel een kleurstaal bij daglicht.',
+        '<article><h2>Vergelijk twee stalen</h2><p>Houd beide stalen naast het raam en bekijk ze ook in de avond.</p></article>'],
     ['demo-advieskaarten', 'Advieskaarten voor wanddecoratie', '2columns-left', 'Kies de handleiding voor jouw project.',
         '<section><h2>Wand opmeten</h2><a href="demo-wandmeting">Bekijk advies</a></section><section><h2>Wand monteren</h2><a href="demo-montageadvies">Bekijk advies</a></section>'],
     ['demo-wandadvies', 'Advies voor een nieuwe wand', '1column', 'Meet de wand voordat je een kleurstaal kiest.',

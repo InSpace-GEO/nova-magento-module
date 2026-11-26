@@ -27,7 +27,7 @@ fi
 
 # Developer mode regenerates this interceptor when the controller signature changes.
 interceptor=/app/generated/code/InSpace/Nova/Controller/Adminhtml/Mapping/Rule/Interceptor.php
-if [ -f "$interceptor" ] && ! grep -q 'DeploymentConfig' "$interceptor"; then
+if [ -f "$interceptor" ] && ! grep -q 'DraftWriter' "$interceptor"; then
     unlink "$interceptor"
 fi
 

@@ -185,6 +185,7 @@ function setupRules(form) {
   const required = form.querySelector('[data-require-value]');
   const label = form.elements.customPurpose;
   const save = form.querySelector('[data-save-layout]');
+  const pathSync = form.querySelector('[data-sync-path]');
   const reload = form.querySelector('[data-reload-rule]');
   const status = form.querySelector('[data-rule-status]');
   const seo = form.querySelector('[data-seo-fields]');
@@ -276,6 +277,8 @@ function setupRules(form) {
     status.textContent = 'Unsaved layout changes.';
   }
   function renderField() {
+    pathSync.hidden = !model?.pagePrefix;
+    if (model?.pagePrefix) pathSync.textContent = 'Sync for ' + model.pagePrefix;
     if (!model) return;
     const handle = field.value;
     const current = rule(handle);
@@ -445,6 +448,7 @@ function setupRules(form) {
       }
       if (seq !== ticket && operation === 'read') return;
       next.layoutOwner = result.layoutOwner;
+      next.pagePrefix = result.pagePrefix;
       if (active === identity && owner !== result.layoutOwner) {
         if (operation === 'reload') edits.delete(identity);
         owner = result.layoutOwner;
@@ -489,7 +493,7 @@ function setupRules(form) {
   });
   save.onclick = () => load('saveLayout');
   const sync = form.querySelector('[data-sync-layout]');
-  sync.onclick = async () => {
+  async function synchronize(prefix) {
     if (!model?.revision || model.differentExample || model.conflict || model.busy || Object.keys(model.changes).length || Object.keys(model.repairs).length) {
       status.textContent = 'Save this layout before synchronizing it.';
       return;
@@ -497,22 +501,25 @@ function setupRules(form) {
     const identity = scope();
     const data = new FormData(form);
     data.set('operation','sync');
+    if (prefix) data.set('syncPrefix',prefix);
     data.set('revision',String(model.revision));
     data.set('layoutOwner',model.layoutOwner);
     data.set('contentType',type.value);
     if (form.dataset.ruleAction) data.set('action',form.dataset.ruleAction);
-    sync.disabled = true;
+    sync.disabled = pathSync.disabled = true;
     status.textContent = 'Synchronizing the saved layout…';
     try {
       const response = await fetch(form.dataset.ruleUrl,{method:'POST',body:data,credentials:'same-origin',
         headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
       const result = await response.json();
       if (!response.ok || !result.template_id) throw Error(result.error || 'Could not synchronize the layout.');
-      if (scope() === identity) status.textContent = 'Synchronized layout revision ' + result.layout_revision + ' · Template revision ' + result.template_revision;
+      if (scope() === identity) status.textContent = 'Synchronized layout revision ' + result.layout_revision + ' · Template revision ' + result.template_revision + (prefix ? ' · ' + prefix : '');
     } catch (error) {
       if (scope() === identity) status.textContent = error.message;
-    } finally { sync.disabled = false; }
-  };
+    } finally { sync.disabled = pathSync.disabled = false; }
+  }
+  sync.onclick = () => synchronize();
+  pathSync.onclick = () => { if (model?.pagePrefix) synchronize(model.pagePrefix); };
   reload.onclick = () => {
     if (model?.edited && !confirm('Discard unsaved changes and reload the saved layout?')) return;
     load('reload');
