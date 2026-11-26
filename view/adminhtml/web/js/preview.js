@@ -229,7 +229,7 @@ function setupWizard(shell) {
     if (!form) continue;
     if (form.hasAttribute('data-category-examples')) {
       setupRules(form);
-      setupCategoryExamples(form,choice,preparePreviewContent);
+      setupCategoryExamples(form,choice,preparePreviewContent,contentMatches);
       form.querySelector('[data-next]').onclick = () => { render(3); form.elements.field.focus(); };
       continue;
     }
@@ -678,17 +678,65 @@ function preparePreviewContent(doc) {
   }
 }
 
+  function linkDestination(handle,contentFields) {
+    if (!handle.startsWith('link_text_')) return contentFields[handle]?.href;
+    const hash = handle.slice('link_text_'.length);
+    return (contentFields['link_url_'+hash] || contentFields['link_email_'+hash])?.href;
+  }
+  function contentMatches(region,prefix,contentFields,handle,index) {
+      const item = contentFields[handle];
+      if (!item) return [];
+      if (item.run) {
+        const key = 'run:' + item.tag;
+        if (!index.has(key)) {
+          const byText = new Map();
+          for (const parent of region.querySelectorAll(prefix+item.tag)) {
+            if (!parent.childElementCount || parent.hasAttribute('data-nova-preview-run')) continue;
+            for (const child of Array.from(parent.childNodes)) {
+              const wrapped = child.nodeType === 1 && child.hasAttribute('data-nova-preview-run');
+              if (child.nodeType !== 3 && !wrapped) continue;
+              const text = child.textContent.trim().replace(/\s+/g,' ');
+              if (!text) continue;
+              const node = wrapped ? child : parent.ownerDocument.createElement('span');
+              if (!wrapped) {
+                node.dataset.novaPreviewRun = '';
+                child.replaceWith(node);
+                node.append(child);
+              }
+              if (!byText.has(text)) byText.set(text,[]);
+              byText.get(text).push(node);
+            }
+          }
+          index.set(key,byText);
+        }
+        return index.get(key).get(item.text) || [];
+      }
+      if (!index.has(item.tag)) {
+        const byText = new Map();
+        for (const node of region.querySelectorAll(prefix+item.tag)) {
+          if (node.hasAttribute('data-nova-preview-run')) continue;
+          if (node.childElementCount && item.tag !== 'a') continue;
+          const text = item.tag === 'img' ? node.getAttribute('alt') || '' : node.textContent.trim().replace(/\s+/g,' ');
+          if (!byText.has(text)) byText.set(text,[]);
+          byText.get(text).push(node);
+        }
+        index.set(item.tag,byText);
+      }
+      const candidates = index.get(item.tag).get(item.alt ?? item.text) || [];
+      if (item.tag === 'img') {
+        const exact = candidates.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src || node.getAttribute('data-lazy-src') === item.src);
+        return exact.length ? exact : (item.alt ?? item.text) ? candidates : [];
+      }
+      const links = item.tag === 'a' ? candidates.filter(node => Boolean(node.childElementCount) === Boolean(item.formatted)) : candidates;
+      const href = linkDestination(handle,contentFields);
+      return href ? links.filter(node => node.getAttribute('href') === href) : links;
+  }
 function setup(form) {
   const entry = form.querySelector('[name="entryId"], [name="entry"], [name="page_id"]');
   const field = form.elements.field;
   let contentFields = {};
   let inventoryReady = false;
   let pendingTarget = null;
-  function linkDestination(handle) {
-    if (!handle.startsWith('link_text_')) return contentFields[handle]?.href;
-    const hash = handle.slice('link_text_'.length);
-    return (contentFields['link_url_'+hash] || contentFields['link_email_'+hash])?.href;
-  }
   function updateFieldList(inventory = {}) {
     const selected = field.value;
     for (const option of [...field.options]) if (option.dataset.contentNode) option.remove();
@@ -701,7 +749,7 @@ function setup(form) {
       if (totals.get(label) > 1) {
         const position = (positions.get(label) || 0)+1;
         positions.set(label,position);
-        const href = linkDestination(handle);
+        const href = linkDestination(handle,contentFields);
         label += ' (' + position + '/' + totals.get(item.label) + ')' + (href ? ' · ' + href : '');
       }
       const option = new Option(label, handle);
@@ -770,52 +818,7 @@ function setup(form) {
         const heading = normalize(entry.selectedOptions[0]?.dataset.heading || '');
         return heading ? [...region.querySelectorAll('.page-title')].filter(node => normalize(node.textContent) === heading) : [];
       }
-      const item = contentFields[handle];
-      if (!item) return [];
-      if (item.run) {
-        const key = 'run:' + item.tag;
-        if (!index.has(key)) {
-          const byText = new Map();
-          for (const parent of region.querySelectorAll('.column.main '+item.tag)) {
-            if (!parent.childElementCount || parent.hasAttribute('data-nova-preview-run')) continue;
-            for (const child of Array.from(parent.childNodes)) {
-              const wrapped = child.nodeType === 1 && child.hasAttribute('data-nova-preview-run');
-              if (child.nodeType !== 3 && !wrapped) continue;
-              const text = child.textContent.trim().replace(/\s+/g,' ');
-              if (!text) continue;
-              const node = wrapped ? child : parent.ownerDocument.createElement('span');
-              if (!wrapped) {
-                node.dataset.novaPreviewRun = '';
-                child.replaceWith(node);
-                node.append(child);
-              }
-              if (!byText.has(text)) byText.set(text,[]);
-              byText.get(text).push(node);
-            }
-          }
-          index.set(key,byText);
-        }
-        return index.get(key).get(item.text) || [];
-      }
-      if (!index.has(item.tag)) {
-        const byText = new Map();
-        for (const node of region.querySelectorAll('.column.main '+item.tag)) {
-          if (node.hasAttribute('data-nova-preview-run')) continue;
-          if (node.childElementCount && item.tag !== 'a') continue;
-          const text = item.tag === 'img' ? node.getAttribute('alt') || '' : node.textContent.trim().replace(/\s+/g,' ');
-          if (!byText.has(text)) byText.set(text,[]);
-          byText.get(text).push(node);
-        }
-        index.set(item.tag,byText);
-      }
-      const candidates = index.get(item.tag).get(item.alt ?? item.text) || [];
-      if (item.tag === 'img') {
-        const exact = candidates.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src || node.getAttribute('data-lazy-src') === item.src);
-        return exact.length ? exact : (item.alt ?? item.text) ? candidates : [];
-      }
-      const links = item.tag === 'a' ? candidates.filter(node => Boolean(node.childElementCount) === Boolean(item.formatted)) : candidates;
-      const href = linkDestination(handle);
-      return href ? links.filter(node => node.getAttribute('href') === href) : links;
+      return contentMatches(region,'.column.main ',contentFields,handle,index);
     }
     function previewInventory() {
       const index = new Map();

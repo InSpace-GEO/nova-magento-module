@@ -55,7 +55,17 @@ final class CategoryDraftWriter
         }
         $fields = ['name','description','meta_title','meta_description'];
         $values = $design['values'] ?? [];
-        foreach ($plan['values'] + array_fill_keys($plan['omit_on_create'], '') as $handle=>$value) {
+        $html = $values['description'] ?? '';
+        $changes = $plan['values'] + array_fill_keys($plan['omit_on_create'],null);
+        $regions = array_diff_key($changes,array_flip($fields));
+        if ($regions) {
+            if (array_key_exists('description',$changes) || array_diff_key($regions,ContentFields::discover($html))) {
+                throw new RuntimeException('The category description contains overlapping or unavailable destinations.');
+            }
+            $values['description'] = ContentFields::replace($html,$regions);
+        }
+        foreach (array_intersect_key($changes,array_flip($fields)) as $handle=>$value) {
+            $value ??= '';
             if (!in_array($handle,$fields,true) || !is_string($value) || str_contains($value,'{{')) {
                 throw new RuntimeException('Unsupported category field or template directive.');
             }
@@ -96,10 +106,12 @@ final class CategoryDraftWriter
                     || $category->getCollection()->setStoreId($store)->addAttributeToFilter('parent_id',$parentId)->addAttributeToFilter('url_key',$key)->getSize()) {
                     throw new DestinationOccupied('The category destination URL is already in use.');
                 }
+                $targets = ContentFields::createdTargets($html,$regions);
                 DraftWriter::record($file,['identity'=>$identity]);
                 $this->resource->save($category);
                 $id = (string)$category->getId();
-                $record = ['identity'=>$identity,'category_id'=>$id,'publish'=>$publish,'owner'=>$owner,'version'=>$version];
+                $record = ['identity'=>$identity,'category_id'=>$id,'publish'=>$publish,'owner'=>$owner,'version'=>$version,
+                    'design'=>hash('sha256',$html),'targets'=>$targets,'samples'=>ContentFields::samples($values['description'],$targets)];
                 DraftWriter::record($file,$record);
             }
             $saved = $this->factory->create()->setStoreId($store);
@@ -138,6 +150,24 @@ final class CategoryDraftWriter
             }
             if (!empty($updating)) {
                 $after = array_intersect_key($values,$plan['values']);
+                $edits = array_intersect_key($regions,$plan['values']);
+                if ($edits) {
+                    if (isset($record['pending'])) {
+                        $after['description'] = $record['pending']['after']['description'];
+                    } else {
+                        $current = (string)$saved->getDescription();
+                        $samples = ContentFields::samples($current,$record['targets'] ?? []);
+                        $patch = [];
+                        foreach ($edits as $handle=>$value) {
+                            if (($record['design'] ?? null) !== hash('sha256',$html) || !isset($samples[$handle])
+                                || $samples[$handle] !== ($record['samples'][$handle] ?? null)) {
+                                throw new RuntimeException('The mapped category element changed and needs review.');
+                            }
+                            $patch[$record['targets'][$handle]] = $value;
+                        }
+                        $after['description'] = ContentFields::replace($current,$patch);
+                    }
+                }
                 $before = [];
                 foreach ($after as $field=>$value) {
                     if (!$this->resource->getAttribute($field)->isScopeStore()) {
@@ -164,6 +194,12 @@ final class CategoryDraftWriter
                 }
                 if ((bool)$saved->getIsActive() !== $publish) {
                     throw new RuntimeException('Could not verify category visibility after the update.');
+                }
+                if (array_key_exists('description',$plan['values'])) {
+                    $record['targets'] = $record['samples'] = [];
+                } elseif ($edits) {
+                    $samples = ContentFields::samples((string)$saved->getDescription(),$record['targets']);
+                    foreach ($edits as $key=>$value) { $record['samples'][$key] = $samples[$key] ?? null; }
                 }
                 $record['verified'] = $after;
                 $record['identity'] = $identity;

@@ -37,12 +37,14 @@ class CategoryRule extends Action implements HttpPostActionInterface
             $example = $this->examples->describe($store,$id);
             $field = $input['field'] ?? '';
             $available = array_fill_keys(array_keys($example['values']),true);
+            $nodes = \InSpace\Nova\ContentFields::discover($example['values']['description']);
+            $available += array_fill_keys(array_keys($nodes),true);
             $available['name'] = false;
             if (!is_string($field) || !isset($available[$field])) { throw new \InvalidArgumentException('Select a category field.'); }
             $scope = ['catalog_category',$store,$example['page_layout'],$example['display_mode'],$example['landing_block_id'],$id];
             $directory = $this->directories->getPath(DirectoryList::VAR_DIR).'/nova-private';
             $key = (string)$this->config->get('crypt/key');
-            $labels = ['name'=>'Category name','description'=>'Description','meta_title'=>'SEO title','meta_description'=>'Meta description'];
+            $labels = ['name'=>'Category name','description'=>'Description','meta_title'=>'SEO title','meta_description'=>'Meta description'] + \InSpace\Nova\ContentFields::templateLabels($nodes);
             if ($input['operation'] === 'sync') {
                 if (!$this->_authorization->isAllowed('Magento_Config::config')) {
                     return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']);

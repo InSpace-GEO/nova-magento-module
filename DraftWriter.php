@@ -195,7 +195,7 @@ final class DraftWriter
                 $this->record($file,$record);
                 $saved = $this->pages->save($page);
                 $record['page_id'] = $saved->getId();
-                $record['samples'] = self::samples((string)$saved->getContent(),$record['targets']);
+                $record['samples'] = ContentFields::samples((string)$saved->getContent(),$record['targets']);
                 $this->record($file,$record);
                 $saved = $this->pages->getById($saved->getId());
             }
@@ -241,21 +241,11 @@ final class DraftWriter
         return [$id,$matches[$id]];
     }
 
-    private static function samples(string $html,array $targets): array
-    {
-        $fields = $targets ? ContentFields::discover($html) : [];
-        $samples = [];
-        foreach ($targets as $key=>$native) {
-            if (isset($fields[$native])) { $samples[$key] = $fields[$native]['email'] ?? $fields[$native]['href'] ?? $fields[$native]['text']; }
-        }
-        return $samples;
-    }
-
     private function update(string $file,array &$record,$saved,array $identity,array $plan,bool $publish,array $design)
     {
         if (!isset($record['pending'])) {
             $html = (string)$saved->getContent();
-            $samples = self::samples($html,$record['targets']);
+            $samples = ContentFields::samples($html,$record['targets']);
             $edits = $values = [];
             foreach ($plan['values'] as $key=>$value) {
                 if (in_array($key,['title','content_heading','meta_title','meta_description'],true)) {
@@ -290,7 +280,7 @@ final class DraftWriter
         }
         $record['active'] = $pending['active'];
         $record['verified'] = $pending['after'];
-        $samples = self::samples((string)$saved->getContent(),$record['targets']);
+        $samples = ContentFields::samples((string)$saved->getContent(),$record['targets']);
         foreach ($plan['values'] as $key=>$value) {
             if (isset($record['targets'][$key])) { $record['samples'][$key] = $samples[$key] ?? null; }
         }

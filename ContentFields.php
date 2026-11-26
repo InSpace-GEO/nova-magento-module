@@ -246,6 +246,16 @@ final class ContentFields
         return $labels;
     }
 
+    public static function samples(string $html,array $targets): array
+    {
+        $fields = $targets ? self::discover($html) : [];
+        $samples = [];
+        foreach ($targets as $key=>$native) {
+            if (isset($fields[$native])) { $samples[$key] = $fields[$native]['email'] ?? $fields[$native]['href'] ?? $fields[$native]['text']; }
+        }
+        return $samples;
+    }
+
     /** Deleting an earlier sibling during creation can change the XPath of a mapped element. */
     public static function createdTargets(string $html, array $changes): array
     {

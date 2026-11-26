@@ -28,7 +28,9 @@ class Categories extends Action implements HttpPostActionInterface
             if ($id !== null) {
                 $id = filter_var($id,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
                 if (!$id) { throw new InvalidArgumentException('Choose a category.'); }
-                return $result->setData($this->examples->describe($store,$id));
+                $example = $this->examples->describe($store,$id);
+                $fields = \InSpace\Nova\ContentFields::discover($example['values']['description']);
+                return $result->setData($example + ['contentFields'=>$fields,'labels'=>\InSpace\Nova\ContentFields::templateLabels($fields)]);
             }
             $query = $request->getParam('query','');
             if (!is_string($query)) { throw new InvalidArgumentException('Enter a category name or URL key.'); }

@@ -248,6 +248,10 @@ final class LayoutRules
                     }
                     $next[$handle] = $rule;
                 }
+                if (($scope[0] ?? null) === 'catalog_category' && isset($next['description'])
+                    && array_diff(array_keys($next),['description','name','meta_title','meta_description'])) {
+                    throw new InvalidArgumentException('Choose the whole category description or individual elements within it.');
+                }
                 if ($switchExample || $next !== $layout['fields'] || ($operation === 'saveLayout' && $layout['revision'] === 0)) {
                     $layout['fields'] = $next;
                     if ($design !== null) { $layout['source'] = $scope; }

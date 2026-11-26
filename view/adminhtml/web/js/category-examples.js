@@ -1,6 +1,6 @@
 define([], function () {
   'use strict';
-  return function setupCategoryExamples(form, choice, preparePreviewContent) {
+  return function setupCategoryExamples(form, choice, preparePreviewContent, contentMatches) {
     const store = form.elements.store_id;
     const category = form.elements.category_id;
     const status = form.querySelector('[role=status]');
@@ -10,13 +10,13 @@ define([], function () {
     const field = form.elements.field;
     const shell = form.closest('[data-nova-wizard]');
     let values = {};
+    let contentFields = {};
     let targets = new Map();
     let generation = 0;
 
     function highlight() {
-      for (const [handle,node] of targets) {
-        node.toggleAttribute('data-nova-category-selected',shell.dataset.step === '3' && handle === field.value);
-      }
+      for (const node of new Set(targets.values())) node.removeAttribute('data-nova-category-selected');
+      if (shell.dataset.step === '3') targets.get(field.value)?.setAttribute('data-nova-category-selected','');
     }
     field.addEventListener('change',highlight);
     form.addEventListener('nova-rules-open',highlight);
@@ -28,6 +28,8 @@ define([], function () {
       next.disabled = true;
       values = {};
       targets.clear();
+      contentFields = {};
+      for (const option of Array.from(field.options)) if (option.dataset.categoryElement) option.remove();
       fields.replaceChildren();
       frame.hidden = link.hidden = true;
       frame.removeAttribute('src');
@@ -60,6 +62,12 @@ define([], function () {
           term.textContent = label;
           value.textContent = result.values[key] || 'Empty';
           fields.append(term,value);
+        }
+        contentFields = result.contentFields || {};
+        for (const [handle,item] of Object.entries(contentFields)) {
+          const option = new Option(result.labels[handle]+' - '+(item.href || item.text),handle);
+          option.dataset.categoryElement = 'true';
+          field.add(option);
         }
         values = result.values;
         next.disabled = false;
@@ -98,12 +106,25 @@ define([], function () {
           if (matches.length !== 1) continue;
           const node = matches[0];
           targets.set(handle,node);
-          node.addEventListener('click',event=>{
-            if (shell.dataset.step !== '3' || event.target.closest('a,button,input')) return;
-            field.value = handle;
-            field.dispatchEvent(new Event('change'));
-          });
         }
+        const containers = main.querySelectorAll('.category-description');
+        if (containers.length === 1) {
+          const index = new Map();
+          for (const handle of Object.keys(contentFields)) {
+            const matches = contentMatches(containers[0],'',contentFields,handle,index);
+            if (matches.length === 1) targets.set(handle,matches[0]);
+          }
+        }
+        main.addEventListener('click',event=>{
+          if (shell.dataset.step !== '3') return;
+          for (let node = event.target; node && node !== main; node = node.parentElement) {
+            const handles = [...targets].filter(([,target])=>target === node).map(([handle])=>handle);
+            if (!handles.length) continue;
+            field.value = handles.includes(field.value) ? field.value : handles[0];
+            field.dispatchEvent(new Event('change'));
+            break;
+          }
+        });
         const style = doc.createElement('style');
         style.textContent = '[data-nova-category-selected]{outline:3px solid #8511d9;outline-offset:2px}';
         doc.head.append(style);

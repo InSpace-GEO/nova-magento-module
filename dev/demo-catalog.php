@@ -67,6 +67,7 @@ if (!$landingBlock->getId()) {
     $landingBlock = $services->get(BlockRepositoryInterface::class)->save($landingBlock);
 }
 foreach ([
+    ['demo-kleurcollectie', 'Kleurcollectie', '<section><h2>Warme tinten</h2><p>Vergelijk twee stalen bij daglicht.</p><a href="/demo-materiaalkeuze">Bekijk de materialen</a></section>', []],
     ['demo-etalagegids', 'Etalagegids', 'Praktische tips voor de inrichting van een winkelraam.', []],
     ['demo-bosmotieven', 'Bosmotieven', 'Wandbeelden in zachte groentinten.', [
         ['NOVA-DEMO-BERK', 'Berkenwand in ochtendlicht', 'Rustig patroon met slanke stammen.', 35],
@@ -83,7 +84,7 @@ foreach ([
     if (!$category->getId()) {
         $category = $factory->create()->setStoreId(0)->setName($name)->setUrlKey($key)->setIsActive(true)
             ->setIncludeInMenu(true)->setParentId($root->getId())
-            ->setDescription($description)->setMetaTitle($name)->setMetaDescription($description);
+            ->setDescription($description)->setMetaTitle($name)->setMetaDescription(strip_tags($description));
         if ($key === 'demo-etalagegids') {
             $category->setDisplayMode(\Magento\Catalog\Model\Category::DM_PAGE)
                 ->setLandingPage($landingBlock->getId())->setPageLayout('1column')

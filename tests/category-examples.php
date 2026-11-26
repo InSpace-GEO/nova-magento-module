@@ -131,3 +131,36 @@ try {
 } finally {
     $repository->delete($repository->get($categoryId,0));
 }
+
+$rich = $examples->search($id,'demo-kleurcollectie')['categories'][0];
+$design = $examples->describe($id,$rich['id']);
+$html = $design['values']['description'];
+$nodes = \InSpace\Nova\ContentFields::discover($html);
+$heading = array_search('H2 heading 1',\InSpace\Nova\ContentFields::templateLabels($nodes),true);
+$paragraph = array_search('Paragraph 1',\InSpace\Nova\ContentFields::templateLabels($nodes),true);
+$link = array_search('Link 1 URL',\InSpace\Nova\ContentFields::templateLabels($nodes),true);
+if (!$heading || !$paragraph || !$link) { throw new RuntimeException('Missing category elements.'); }
+$slug = 'nova-rich-category-'.bin2hex(random_bytes(8));
+$delivery['url'] = $base.'/'.$slug.'.html';
+$scope = ['catalog_category',$id,$design['page_layout'],$design['display_mode'],$design['landing_block_id'],$design['id']];
+$plan = ['scope'=>$scope,'example'=>$design,'values'=>[$heading=>'Nieuwe collectie',$link=>'/advies'],'omit_on_create'=>[$paragraph]];
+$categoryId = $writer->create($directory,$delivery,$plan,(string)$actor->getId(),true,true);
+try {
+    $resource = $services->get(\Magento\Catalog\Model\ResourceModel\Category::class);
+    $stored = (string)$resource->getAttributeRawValue($categoryId,'description',$id);
+    if (!str_contains($stored,'<h2>Nieuwe collectie</h2>') || !str_contains($stored,'href="/advies"') || str_contains($stored,'Vergelijk twee')) {
+        throw new RuntimeException('Category element mapping or omission failed.');
+    }
+    $edited = $services->get(\Magento\Catalog\Model\CategoryFactory::class)->create()->setStoreId($id);
+    $resource->load($edited,$categoryId);
+    $edited->setDescription($stored.'<aside>Van de redactie</aside>');
+    $resource->save($edited);
+    $plan['values'][$heading] = 'Zomercollectie';
+    $next['url'] = $delivery['url'];
+    $writer->create($directory,$next,$plan,(string)$actor->getId(),true,true,true);
+    $expected = str_replace('Nieuwe collectie','Zomercollectie',$edited->getDescription());
+    if ((string)$resource->getAttributeRawValue($categoryId,'description',$id) !== $expected) {
+        throw new RuntimeException('Category element update changed surrounding editorial markup.');
+    }
+    echo "Formatted category heading, link URL, omitted paragraph and independent editorial changes passed.\n";
+} finally { $repository->delete($repository->get($categoryId,0)); }
