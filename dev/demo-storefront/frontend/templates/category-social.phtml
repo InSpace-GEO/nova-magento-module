@@ -1,0 +1,4 @@
+<?php $summary = $block->getCurrentCategory()->getData('nova_demo_share_summary'); ?>
+<?php if ($summary): ?>
+    <meta property="og:description" content="<?= $escaper->escapeHtmlAttr($summary) ?>">
+<?php endif ?>

@@ -24,9 +24,10 @@ $categories = $services->get(CategoryRepositoryInterface::class);
 $products = $services->get(ProductRepositoryInterface::class);
 $root = $categories->get($store->getRootCategoryId(), 0);
 $attributeSetup = $services->get(\Magento\Catalog\Setup\CategorySetupFactory::class)->create();
-if (!$attributeSetup->getAttributeId('catalog_category','nova_demo_design_advice')) {
-    $attributeSetup->addAttribute('catalog_category','nova_demo_design_advice',[
-        'type'=>'varchar','label'=>'Kleuradvies','input'=>'text','required'=>false,'visible'=>true,'user_defined'=>true,
+foreach (['nova_demo_design_advice'=>'Kleuradvies','nova_demo_share_summary'=>'Metabeschrijving'] as $code=>$label) {
+    if ($attributeSetup->getAttributeId('catalog_category',$code)) { continue; }
+    $attributeSetup->addAttribute('catalog_category',$code,[
+        'type'=>'varchar','label'=>$label,'input'=>'text','required'=>false,'visible'=>true,'user_defined'=>true,
         'group'=>'Content','global'=>\Magento\Eav\Model\Entity\Attribute\ScopedAttributeInterface::SCOPE_STORE,
     ]);
     $services->get(\Magento\Eav\Model\Config::class)->clear();
@@ -124,6 +125,10 @@ foreach ([
             $view->setData('nova_demo_design_advice','Bekijk een kleurstaal bij het raam.');
             $categories->save($view);
         }
+        if (!$view->getData('nova_demo_share_summary')) {
+            $view->setData('nova_demo_share_summary','Kies een warme tint voor de woonkamer.');
+            $categories->save($view);
+        }
         $child = $factory->create()->getCollection()->setStoreId(0)->addAttributeToFilter('url_key','oker')
             ->addAttributeToFilter('parent_id',$category->getId())->getFirstItem();
         if (!$child->getId()) {
@@ -131,6 +136,16 @@ foreach ([
                 ->setName('Okergeel')->setUrlKey('oker')->setIsActive(true)->setIncludeInMenu(true)
                 ->setDescription('<h2>Een warme basis</h2><p>Combineer okergeel met onbehandeld hout.</p>');
             $categories->save($child);
+        }
+        $guide = $factory->create()->getCollection()->setStoreId(0)->addAttributeToFilter('url_key','staaladvies-delen')
+            ->addAttributeToFilter('parent_id',$category->getId())->getFirstItem();
+        if (!$guide->getId()) {
+            $guide = $factory->create()->setStoreId(0)->setParentId($category->getId())->setPath($category->getPath().'/')
+                ->setName('Staaladvies delen')->setUrlKey('staaladvies-delen')->setIsActive(true)->setIncludeInMenu(true)
+                ->setPageLayout('2columns-right')->setMetaTitle('Kleurstalen vergelijken')
+                ->setDescription('<p>Leg de kleurstalen naast elkaar en deel je keuze.</p>')
+                ->setData('nova_demo_share_summary','Deel het staaladvies met een huisgenoot.');
+            $categories->save($guide);
         }
     }
     foreach ($items as [$sku, $title, $copy, $price]) {

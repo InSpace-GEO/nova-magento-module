@@ -181,6 +181,9 @@ $advice = array_key_first(array_filter($design['attributes'] ?? [],fn($field)=>$
 if (!$advice) { throw new RuntimeException('The native Kleuradvies attribute was not discovered.'); }
 if ($design['attributes'][$advice]['text'] !== 'Bekijk een kleurstaal bij het raam.') { throw new RuntimeException('Wrong store-view example.'); }
 $plan['values'][$advice] = 'Kies een staaltje voor de woonkamer.';
+$social = array_key_first(array_filter($design['attributes'],fn($field)=>$field['code'] === 'nova_demo_share_summary'));
+if (!$social) { throw new RuntimeException('Missing native social description fixture.'); }
+$plan['values'][$social] = 'Advies over kleur & licht.';
 $categoryId = $writer->create($directory,$delivery,$plan,(string)$actor->getId(),true,true);
 try {
     $resource = $services->get(\Magento\Catalog\Model\ResourceModel\Category::class);
@@ -189,6 +192,11 @@ try {
     if (!str_contains($public,'<p>Kies een staaltje voor de woonkamer.</p>')
         || $resource->getAttributeRawValue($categoryId,'nova_demo_design_advice',0)) {
         throw new RuntimeException('Custom category value did not render exclusively in its destination view.');
+    }
+    $document = new DOMDocument();
+    $document->loadHTML($public,LIBXML_NOERROR|LIBXML_NOWARNING);
+    if ((new DOMXPath($document))->evaluate('string(/html/head/meta[@property="og:description"]/@content)') !== $plan['values'][$social]) {
+        throw new RuntimeException('The mapped custom description was missing from the public category head.');
     }
     $stored = (string)$resource->getAttributeRawValue($categoryId,'description',$id);
     if (!str_contains($stored,'<h2>Nieuwe collectie</h2>') || !str_contains($stored,'href="/advies"') || str_contains($stored,'Vergelijk twee')) {

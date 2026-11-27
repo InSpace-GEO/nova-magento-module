@@ -1,6 +1,9 @@
 <?xml version="1.0"?>
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
+        <referenceBlock name="head.additional">
+            <block class="Magento\Catalog\Block\Category\View" name="nova.demo.category.social" template="InSpace_Nova::category-social.phtml"/>
+        </referenceBlock>
         <referenceContainer name="content">
             <block class="Magento\Catalog\Block\Category\View" name="nova.demo.category.advice" template="InSpace_Nova::category-advice.phtml" after="-"/>
         </referenceContainer>
