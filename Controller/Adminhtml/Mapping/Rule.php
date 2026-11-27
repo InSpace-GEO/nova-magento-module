@@ -31,8 +31,8 @@ class Rule extends Action implements HttpPostActionInterface
         if (($input['operation'] ?? '') === 'read' && is_string($field) && !isset($available[$field])) {
             $field = array_key_first($available);
         }
-        if (!$page->isActive() || !is_string($field) || !isset($available[$field])) {
-            return $response->setHttpResponseCode(422)->setData(['error' => 'Select an active page and a supported field.']);
+        if (!is_string($field) || !isset($available[$field])) {
+            return $response->setHttpResponseCode(422)->setData(['error' => 'Select a CMS page and a supported field.']);
         }
         try {
             $stores = $this->writer->pageStores($page,$input['layout_store_id'] ?? null);

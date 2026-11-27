@@ -172,8 +172,8 @@ function setupExampleSearch(form) {
       const {pages,more} = await response.json();
       if (ticket !== revision) return;
       display(pages.map(page => {
-        const option = new Option(page.title+' ('+page.identifier+')',String(page.id));
-        Object.assign(option.dataset,{identifier:page.identifier,heading:page.heading,stores:page.stores.join(',')});
+        const option = new Option(page.title+' ('+page.identifier+')'+(page.privatePreview ? ' · Disabled' : ''),String(page.id));
+        Object.assign(option.dataset,{privatePreview:page.privatePreview || '',identifier:page.identifier,heading:page.heading,stores:page.stores.join(',')});
         return option;
       }));
       status.textContent = more ? 'Showing the first 50 matches. Refine your search to see more.' :
@@ -743,12 +743,12 @@ function preparePreviewContent(doc) {
       }
       const candidates = index.get(item.tag).get(item.alt ?? item.text) || [];
       if (item.tag === 'img') {
-        const exact = candidates.filter(node => node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src || node.getAttribute('data-lazy-src') === item.src);
+        const exact = candidates.filter(node => node.dataset.novaPreviewSrc === item.src || node.getAttribute('src') === item.src || node.getAttribute('data-src') === item.src || node.getAttribute('data-lazy-src') === item.src);
         return exact.length ? exact : (item.alt ?? item.text) ? candidates : [];
       }
       const links = item.tag === 'a' ? candidates.filter(node => Boolean(node.childElementCount) === Boolean(item.formatted)) : candidates;
       const href = linkDestination(handle,contentFields);
-      return href ? links.filter(node => node.getAttribute('href') === href) : links;
+      return href ? links.filter(node => (node.getAttribute('href') ?? node.dataset.novaPreviewHref) === href) : links;
   }
 function setupViewport(form,frame,onChange) {
   const viewport = frame.parentElement;
@@ -1118,7 +1118,7 @@ function setup(form) {
     const shared = base && allStores.some(option => option.value !== store.value && option.dataset.base === base);
     const url = base && identifier ? new URL(base + identifier.replace(/^\/+/, ''),location.href) : null;
     if (url && shared) url.searchParams.set('___store',store.selectedOptions[0].dataset.code);
-    preview.open(url,entry.value ? 'This example has no preview URL. Choose fields from the field list.' : 'Choose an example to preview its layout.');
+    preview.open(entry.selectedOptions[0]?.dataset.privatePreview || url,entry.value ? 'This example has no preview URL. Choose fields from the field list.' : 'Choose an example to preview its layout.');
   }
 
   entry.addEventListener('change', updateStoreList);

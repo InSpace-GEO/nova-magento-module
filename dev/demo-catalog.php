@@ -59,6 +59,13 @@ foreach ([
         ->setContent($body)->setPageLayout($layout)->setMetaTitle($heading)->setMetaDescription($summary)->setIsActive(true);
     $services->get(PageRepositoryInterface::class)->save($page);
 }
+$concept = $services->get(PageFactory::class)->create();
+if (!$concept->getCollection()->addFieldToFilter('identifier','wandadvies/proefvlak')->getSize()) {
+    $concept->setIdentifier('wandadvies/proefvlak')->setStores([$store->getId()])->setTitle('Een proefvlak aanbrengen')
+        ->setContentHeading('Advies voor het proefvlak')->setPageLayout('1column')->setIsActive(false)
+        ->setContent('<article><h2>De ondergrond testen</h2><p>Laat het <strong>proefvlak</strong> goed drogen.</p><a href="demo-wandmeting">Wand opmeten</a></article>');
+    $services->get(PageRepositoryInterface::class)->save($concept);
+}
 // A block-only landing and conventional product lists exercise different category templates.
 $landingBlock = $services->get(BlockFactory::class)->create();
 $landingBlock = $landingBlock->getCollection()->addFieldToFilter('identifier','nova-demo-etalagegids')

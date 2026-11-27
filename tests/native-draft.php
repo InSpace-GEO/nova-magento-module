@@ -255,7 +255,11 @@ try {
         if (trim($title->textContent) !== '') { throw new RuntimeException('The fixture theme uses a visible fallback heading.'); }
     }
     echo "Luma rendered no visible content heading for the empty field\n";
+    // Capturing a disabled CMS page must preserve its saved markup and never enable the example.
+    $blank->setIsActive(false);
+    $pages->save($blank);
     $linkPlan['example'] = DraftWriter::captureExample($blank);
+    if ($pages->getById($blank->getId())->isActive()) { throw new RuntimeException('Capturing the disabled design changed its visibility.'); }
     $pages->delete($blank);
     unset($blank);
     $frozenDelivery = ['id'=>'00000000-0000-4000-8000-000000000004','url'=>$base.'/'.$slug.'-frozen']+$delivery;
