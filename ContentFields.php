@@ -14,6 +14,23 @@ final class ContentFields
         return str_starts_with($handle,'attribute:varchar:') || in_array($handle,['title','content_heading','meta_title','name'],true) ? 255 : null;
     }
 
+    public static function validFormattedDescription(string $html): bool
+    {
+        if (strlen($html) > 65535 || str_contains(html_entity_decode($html,ENT_QUOTES | ENT_HTML5,'UTF-8'),'{')) { return false; }
+        $config = \HTMLPurifier_Config::createDefault();
+        $config->set('HTML.Allowed','h1,h2,h3,h4,h5,h6,p,br,strong,b,em,i,a[href|title],ul,ol,li,blockquote,table,caption,thead,tbody,tfoot,tr,th[scope|colspan|rowspan],td[colspan|rowspan]');
+        $config->set('URI.AllowedSchemes',['http'=>true,'https'=>true,'mailto'=>true]);
+        $config->set('Cache.DefinitionImpl',null);
+        return (new \HTMLPurifier($config))->purify($html) === $html;
+    }
+
+    public static function assertReplaceableDescription(string $example): void
+    {
+        if (str_contains($example,'{{') || preg_match('/\bdata-content-type\s*=/i',$example)) {
+            throw new RuntimeException('Map individual elements to preserve Page Builder or dynamic category content.');
+        }
+    }
+
     private static function nodes(string $html): array
     {
         $doc = new DOMDocument();

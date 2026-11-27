@@ -62,6 +62,9 @@ class CategoryRule extends Action implements HttpPostActionInterface
                 $projection = Connection::layout($directory,$key,$scope,$field,
                     ['operation'=>'project','name'=>$example['values']['name']]+$input,$available,$labels,$parent,$lookupParent);
                 if ((string)$projection['revision'] !== ($input['revision'] ?? null)) { throw new \RuntimeException('Reload the newer saved layout.'); }
+                if (in_array('rich_text',array_column($projection['template']['definition']['fields'],'value_type'),true)) {
+                    \InSpace\Nova\ContentFields::assertReplaceableDescription($example['values']['description']);
+                }
                 if (isset($input['syncPrefix'])) {
                     if (!$route || $input['syncPrefix'] !== $route['path_prefix']) {
                         throw new \RuntimeException('The category path changed. Reload the layout before synchronizing.');

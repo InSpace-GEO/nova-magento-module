@@ -158,6 +158,8 @@ final class CategoryDraftWriter
         $fields = ['name','description','meta_title','meta_description'];
         $values = $design['values'] ?? [];
         $html = $values['description'] ?? '';
+        $formatted = !empty($plan['formatted_description']);
+        if ($formatted) { ContentFields::assertReplaceableDescription($html); }
         $changes = $plan['values'] + array_fill_keys($plan['omit_on_create'],null);
         $custom = [];
         $customUpdates = [];
@@ -188,7 +190,7 @@ final class CategoryDraftWriter
             if (!in_array($handle,$fields,true) || !is_string($value) || str_contains($value,'{{')) {
                 throw new RuntimeException('Unsupported category field or template directive.');
             }
-            $values[$handle] = $handle === 'description' ? htmlspecialchars($value,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8') : $value;
+            $values[$handle] = $handle === 'description' && !$formatted ? htmlspecialchars($value,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8') : $value;
         }
         if (trim($values['name'] ?? '') === '') { throw new RuntimeException('The category needs a name.'); }
         foreach ($fields as $handle) { $category->setData($handle,$values[$handle] ?? ''); }
@@ -259,6 +261,7 @@ final class CategoryDraftWriter
                 }
                 $record += ['category_id'=>$id,'publish'=>$publish,'owner'=>$owner,'version'=>$version,
                     'design'=>hash('sha256',$html),'targets'=>$targets,'samples'=>ContentFields::samples($values['description'],$targets)];
+                if ($formatted) { $record['description_digest'] ??= hash('sha256',$values['description']); }
                 if (!$translation) { DraftWriter::record($file,$record); }
             }
             $saved = $this->factory->create()->setStoreId($store);
@@ -348,6 +351,9 @@ final class CategoryDraftWriter
                     $before[$field] = (string)$saved->getData($field);
                 }
                 if (!isset($record['pending'])) {
+                    if ($formatted && isset($before['description']) && ($record['description_digest'] ?? null) !== hash('sha256',$before['description'])) {
+                        throw new RuntimeException('The complete category description changed. Review it before replacing it.');
+                    }
                     $record['pending'] = ['identity'=>$identity,'before'=>$before,'after'=>$after,
                         'was_active'=>(bool)$saved->getIsActive(),'active'=>$publish,'version'=>$version];
                     DraftWriter::record($file,$record);
@@ -374,6 +380,7 @@ final class CategoryDraftWriter
                     foreach ($edits as $key=>$value) { $record['samples'][$key] = $samples[$key] ?? null; }
                 }
                 $record['verified'] = $after;
+                if ($formatted && isset($after['description'])) { $record['description_digest'] = hash('sha256',$after['description']); }
                 $record['identity'] = $identity;
                 $record['version'] = $version;
                 $record['publish'] = $publish;

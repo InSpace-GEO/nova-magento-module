@@ -29,6 +29,7 @@ final class DeliveryPlan
         }
         $fields = array_column($template['definition']['fields'],null,'id');
         $seen = $values = [];
+        $formattedDescription = false;
         foreach ($config['fields'] as $field) {
             $id = $field['id'] ?? null;
             if (!is_string($id) || !isset($fields[$id]) || isset($seen[$id])) {
@@ -41,14 +42,18 @@ final class DeliveryPlan
                 }
             }
             $seen[$id] = true;
+            $formatted = $field['value_type'] === 'rich_text' && $authority['targets'][$id] === 'description'
+                && ($authority['scope'][0] ?? null) === 'catalog_category';
+            $formattedDescription = $formattedDescription || $formatted;
             if (!array_key_exists($id,$content)) {
                 if ($field['required']) { throw new RuntimeException(sprintf('A required delivery value is missing for "%s" in template revision %d.',$target,$config['revision'])); }
                 continue;
             }
-            $type = ContentFields::valueType($authority['targets'][$id]);
+            $type = $formatted ? 'rich_text' : ContentFields::valueType($authority['targets'][$id]);
             if ($field['value_type'] !== $type || !is_string($content[$id])
                 || ($type === 'url' && !ContentFields::validLink($content[$id]))
-                || ($type === 'email' && !ContentFields::validEmail($content[$id]))) {
+                || ($type === 'email' && !ContentFields::validEmail($content[$id]))
+                || ($formatted && !ContentFields::validFormattedDescription($content[$id]))) {
                 throw new RuntimeException(sprintf('Invalid value for "%s" in template revision %d. Expected %s.',$target,$config['revision'],$fields[$id]['value_type']));
             }
             $handle = $authority['targets'][$id];
@@ -64,6 +69,7 @@ final class DeliveryPlan
             $missing = array_key_first(array_diff_key($fields,$seen));
             throw new RuntimeException(sprintf('The delivery configuration is missing field "%s" from template revision %d.',$fields[$missing]['label'],$config['revision']));
         }
-        return ['origin'=>$origin,'scope'=>$authority['scope'],'values'=>$values,'omit_on_create'=>$authority['omissions']] + array_intersect_key($authority,['example'=>true]);
+        return ['origin'=>$origin,'scope'=>$authority['scope'],'values'=>$values,'omit_on_create'=>$authority['omissions']]
+            + ($formattedDescription ? ['formatted_description'=>true] : []) + array_intersect_key($authority,['example'=>true]);
     }
 }

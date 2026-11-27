@@ -17,6 +17,15 @@ try {
     $rules = ['operation'=>'saveLayout','contentType'=>'category','revision'=>'0',
         'changes'=>json_encode(['description'=>['purpose'=>'top_content'],$handle=>['purpose'=>'bottom_content']])];
     $available = ['description'=>true,$handle=>true];
+    foreach (['top_content','bottom_content','formatted_top_content','formatted_bottom_content'] as $role) {
+        $roleScope = ['catalog_category',1,$role,'PRODUCTS',null,22];
+        LayoutRules::handle($dir,$roleScope,'description',['changes'=>json_encode(['description'=>['purpose'=>$role]])]+$rules,$available);
+        $projection = LayoutRules::handle($dir,$roleScope,'description',['operation'=>'project','name'=>'Category']+$rules,$available);
+        $formatted = str_starts_with($role,'formatted_');
+        check($projection['template']['definition']['fields'][0]['value_type'] === ($formatted ? 'rich_text' : 'text')
+            && $projection['template']['mapping']['source_hints'][0]['source_fields'] === [str_replace('formatted_','',$role)],
+            'Formatted and scalar category sources must retain their individual contracts.');
+    }
     LayoutRules::handle($dir,$attrScope,$handle,$rules,$available);
     $projected = LayoutRules::handle($dir,$attrScope,$handle,['operation'=>'project','name'=>'Example']+$rules,$available,false,[$handle=>'Kleuradvies']);
     $field = $projected['template']['definition']['fields'][0];

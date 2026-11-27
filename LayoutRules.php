@@ -56,6 +56,9 @@ final class LayoutRules
         if ($type === 'category') {
             $roles = array_slice($roles, 0, 5, true) + ['top_content' => 'Top category content',
                 'bottom_content' => 'Bottom category content'] + $roles;
+            if ($handle === 'description') {
+                $roles += ['formatted_top_content'=>'Complete formatted top content','formatted_bottom_content'=>'Complete formatted bottom content'];
+            }
         }
         return $roles;
     }
@@ -87,6 +90,10 @@ final class LayoutRules
             $targets[$id] = $handle;
             $destination = ['id'=>$id, 'label'=>$labels[$handle] ?? $handle, 'purpose'=>$rule['label'] ?? $roles[$purpose],
                 'value_type'=>ContentFields::valueType($handle), 'required'=>(!$available[$handle] || ($rule['required'] ?? false)), 'instructions'=>$rule['instructions']];
+            if (in_array($purpose,['formatted_top_content','formatted_bottom_content'],true)) {
+                $destination['value_type'] = 'rich_text';
+                $purpose = substr($purpose,strlen('formatted_'));
+            }
             $limit = ContentFields::maxLength($handle);
             if ($limit !== null) { $destination['constraints'] = ['max_length'=>$limit]; }
             $destinations[] = $destination;
