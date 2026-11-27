@@ -29,6 +29,12 @@ foreach (['demo-bosmotieven'=>'Bosmotieven','demo-etalagegids'=>'Etalagegids'] a
 }
 $nested = $examples->search($id,'Okergeel')['categories'][0];
 $nested = $examples->describe($id,$nested['id']);
+foreach ([$nested['request_path'],'/'.$nested['request_path']] as $searchPath) {
+    $matches = $examples->search($id,$searchPath);
+    if (array_column($matches['categories'],'id') !== [$nested['id']] || $matches['more']) {
+        throw new RuntimeException('Could not select the nested category by the path shown in the example picker.');
+    }
+}
 $route = $examples->siblingRoute($nested);
 $storePath = parse_url($store->getBaseUrl('link',false),PHP_URL_PATH) ?: '/';
 if ($route !== ['path_prefix'=>$storePath.'demo-kleurcollectie/','installation_path'=>$storePath]

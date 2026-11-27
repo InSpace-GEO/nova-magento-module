@@ -21,15 +21,19 @@ class CategoryExamples
     {
         $query = trim($query);
         if (mb_strlen($query) > 200) {
-            throw new InvalidArgumentException('Search by category name or URL key using up to 200 characters.');
+            throw new InvalidArgumentException('Search by category name, URL key or storefront path using up to 200 characters.');
         }
         $collection = $this->collection($storeId)->addAttributeToSelect(['name','url_key'])->addUrlRewriteToResult();
         if ($query !== '') {
             $match = '%'.addcslashes($query, "\\\\%_").'%';
-            $collection->addAttributeToFilter([
+            $filters = [
                 ['attribute'=>'name', 'like'=>$match],
                 ['attribute'=>'url_key', 'like'=>$match]
-            ]);
+            ];
+            $rewrite = $this->rewrites->findOneByData(['store_id'=>$storeId,'request_path'=>ltrim($query,'/'),
+                'entity_type'=>'category','redirect_type'=>0]);
+            if ($rewrite) { $filters[] = ['attribute'=>'entity_id','eq'=>(int)$rewrite->getEntityId()]; }
+            $collection->addAttributeToFilter($filters);
         }
         $collection->addAttributeToSort('name')->addAttributeToSort('entity_id')->setPageSize(51);
         $items = [];
