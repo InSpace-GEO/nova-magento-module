@@ -238,7 +238,7 @@ function setupWizard(shell) {
     if (!form) continue;
     if (form.hasAttribute('data-category-examples')) {
       setupRules(form);
-      setupCategoryExamples(form,choice,preparePreviewContent,contentMatches,setupViewport,markPreview);
+      setupCategoryExamples(form,choice,preparePreviewContent,contentMatches,setupViewport,markPreview,setupExampleFrame);
       form.querySelector('[data-next]').onclick = () => { render(3); form.elements.field.focus(); };
       continue;
     }
@@ -796,6 +796,78 @@ function markPreview(form,region,inventory,previewStates,matches) {
     return () => { for (const node of marked.keys()) delete node.dataset.novaPreviewMark; };
 }
 
+function setupExampleFrame(form, frame, status, resize, onReady) {
+  let link = form.querySelector('[data-category-link]');
+  if (!link) {
+    link = document.createElement('a');
+    link.textContent = 'Open example ↗';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    form.querySelector('.nova-toolbar').append(link);
+  }
+  link.hidden = true;
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'nova-button-text';
+  retry.textContent = 'Retry preview';
+  retry.hidden = true;
+  status.after(retry);
+  let timer;
+  let requested = null;
+  let ready = false;
+
+  function open(source, emptyMessage = '') {
+    clearTimeout(timer);
+    ready = false;
+    requested = null;
+    retry.hidden = true;
+    if (source) {
+      try { requested = new URL(source,location.href); } catch { /* Invalid native URL. */ }
+    }
+    if (requested && (!['https:','http:'].includes(requested.protocol) || requested.username || requested.password)) requested = null;
+    link.hidden = !requested;
+    if (requested) link.href = requested.href;
+    else link.removeAttribute('href');
+    if (!requested || requested.origin !== location.origin) {
+      frame.hidden = true;
+      frame.removeAttribute('src');
+      resize();
+      status.textContent = requested ? 'Open the example on its own site and choose fields from the field list.' : emptyMessage;
+      return;
+    }
+    frame.hidden = false;
+    resize();
+    status.textContent = 'Loading the selected page…';
+    timer = setTimeout(() => {
+      retry.hidden = false;
+      status.textContent = 'The example is taking longer to load. You can continue mapping from the field list.';
+    },15000);
+    frame.src = requested.href;
+  }
+  retry.addEventListener('click',() => open(requested));
+  frame.addEventListener('load',() => {
+    if (frame.hidden || !requested) return;
+    const doc = frame.contentDocument;
+    if (doc?.URL === 'about:blank') return;
+    clearTimeout(timer);
+    const httpStatus = doc?.defaultView?.performance.getEntriesByType('navigation')[0]?.responseStatus;
+    if (!doc?.body || !/^https?:/i.test(doc.URL) || httpStatus >= 400) {
+      frame.hidden = true;
+      resize();
+      retry.hidden = false;
+      status.textContent = httpStatus >= 400
+        ? 'The example returned HTTP ' + httpStatus + '. You can continue mapping from the field list.'
+        : 'The example could not be displayed here. Open it separately or continue mapping from the field list.';
+      return;
+    }
+    ready = true;
+    retry.hidden = true;
+    resize();
+    onReady(doc);
+  });
+  return {open, isReady:() => ready};
+}
+
 function setup(form) {
   const entry = form.querySelector('[name="entryId"], [name="entry"], [name="page_id"]');
   const field = form.elements.field;
@@ -840,13 +912,13 @@ function setup(form) {
   const frame = form.querySelector('iframe');
   const resizePreview = setupViewport(form,frame,selectTarget);
   const status = form.querySelector('.nova-status');
+  const preview = setupExampleFrame(form,frame,status,resizePreview,bindPreview);
   let restore = () => {};
   let previewStates = {};
   form.addEventListener('nova-preview-states',event => {
     previewStates = event.detail;
     selectTarget(false);
   });
-  let loading = false;
   form.addEventListener('submit', event => event.preventDefault());
 
   const choices = document.createElement('fieldset');
@@ -888,9 +960,9 @@ function setup(form) {
 
     restore();
     restore = () => {};
-    if (loading) return;
+    if (!preview.isReady()) return;
     frame.contentDocument?.querySelectorAll('noscript').forEach(node => { node.hidden = true; });
-    const region = frame.contentDocument?.querySelector('main');
+    const region = frame.contentDocument?.querySelector('main, [role="main"]');
     function matchingNodes(handle,index) {
       if (!region) return [];
       if (handle === 'content_heading') {
@@ -995,7 +1067,7 @@ function setup(form) {
     } else {
       status.textContent = region
         ? 'This field has no unique visible target on the example page. Use the field list to configure its mapping.'
-        : 'The page preview is unavailable.';
+        : 'This template has no main content region. Choose a field from the field list.';
     }
   }
 
@@ -1019,39 +1091,23 @@ function setup(form) {
     const identifier = entry.selectedOptions[0]?.dataset.identifier;
     const shared = base && allStores.some(option => option.value !== store.value && option.dataset.base === base);
     const url = base && identifier ? new URL(base + identifier.replace(/^\/+/, ''),location.href) : null;
-    if (!url || url.origin !== location.origin) {
-      frame.removeAttribute('src');
-      frame.hidden = true;
-      resizePreview();
-      status.textContent = entry.value ? 'This entry has no same-origin preview URL.' : 'Choose an example to preview its layout.';
-      return;
-    }
-    frame.hidden = false;
-    status.textContent = 'Loading the selected page…';
-    loading = true;
-    if (shared) url.searchParams.set('___store',store.selectedOptions[0].dataset.code);
-    frame.src = url.href;
+    if (url && shared) url.searchParams.set('___store',store.selectedOptions[0].dataset.code);
+    preview.open(url,entry.value ? 'This example has no preview URL. Choose fields from the field list.' : 'Choose an example to preview its layout.');
   }
 
   entry.addEventListener('change', updateStoreList);
   store.addEventListener('change',load);
   field.addEventListener('change', selectTarget);
-  frame.addEventListener('load', () => {
-    resizePreview();
-    if (frame.hidden) return;
-    loading = false;
-    const doc = frame.contentDocument;
-    if (doc) {
-      preparePreviewContent(doc);
-      // Keep selection events bubbling to the field picker while suppressing default navigation anywhere in the frame.
-      doc.addEventListener('click', event => {
-        if (event.target.closest?.('a[href],area[href]')) event.preventDefault();
-      }, true);
-      doc.addEventListener('auxclick', event => event.preventDefault(), true);
-      doc.addEventListener('submit', event => event.preventDefault(), true);
-    }
+  function bindPreview(doc) {
+    preparePreviewContent(doc);
+    // Keep selection events bubbling to the field picker while suppressing default navigation anywhere in the frame.
+    doc.addEventListener('click', event => {
+      if (event.target.closest?.('a[href],area[href]')) event.preventDefault();
+    }, true);
+    doc.addEventListener('auxclick', event => event.preventDefault(), true);
+    doc.addEventListener('submit', event => event.preventDefault(), true);
     selectTarget();
-  });
+  }
   form.addEventListener('nova-preview-open', updateStoreList, {once:true});
 }
   return function (config, form) { setup(form); setupWizard(form.closest('[data-nova-wizard]')); };

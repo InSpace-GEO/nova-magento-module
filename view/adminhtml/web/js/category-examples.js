@@ -1,12 +1,11 @@
 define([], function () {
   'use strict';
-  return function setupCategoryExamples(form, choice, preparePreviewContent, contentMatches, setupViewport, markPreview) {
+  return function setupCategoryExamples(form, choice, preparePreviewContent, contentMatches, setupViewport, markPreview, setupExampleFrame) {
     const store = form.elements.store_id;
     const category = form.elements.category_id;
     const status = form.querySelector('[role=status]');
     const fields = form.querySelector('[data-category-values]');
     const frame = form.querySelector('iframe');
-    const link = form.querySelector('[data-category-link]');
     const field = form.elements.field;
     const shell = form.closest('[data-nova-wizard]');
     let values = {};
@@ -18,9 +17,11 @@ define([], function () {
     let states = {};
     let restore = () => {};
     const resizePreview = setupViewport(form,frame,highlight);
+    const preview = setupExampleFrame(form,frame,previewStatus,resizePreview,bindPreview);
     function highlight() {
       restore();
       restore = () => {};
+      if (!preview.isReady()) return;
       previewStatus.textContent = '';
       if (shell.dataset.step !== '3') return;
       const inventory = new Map(Array.from(targets,([handle,node])=>[handle,[node]]));
@@ -46,10 +47,7 @@ define([], function () {
       contentFields = {};
       for (const option of Array.from(field.options)) if (option.dataset.categoryElement) option.remove();
       fields.replaceChildren();
-      frame.hidden = link.hidden = true;
-      resizePreview();
-      frame.removeAttribute('src');
-      link.removeAttribute('href');
+      preview.open(null);
       if (!detail) {
         category.replaceChildren(new Option('Choose a category…',''));
         category.disabled = true;
@@ -94,18 +92,11 @@ define([], function () {
         const url = new URL(result.request_path,base);
         if (!['https:','http:'].includes(url.protocol) || url.origin !== base.origin) return;
         if ([...store.options].some(other=>other !== option && other.dataset.base === option.dataset.base)) url.searchParams.set('___store',option.dataset.code);
-        link.href = url.href;
-        link.hidden = false;
-        if (url.origin === location.origin) {
-          frame.src = url.href;
-          frame.hidden = false;
-          resizePreview();
-        }
+        preview.open(url);
       } catch (error) { if (current === generation) status.textContent = error.message; }
     }
-    frame.addEventListener('load',()=>{
-      const doc = frame.contentDocument;
-      if (!doc) return;
+    function bindPreview(doc) {
+      previewStatus.textContent = '';
       preparePreviewContent(doc);
       const normalize = text => text.replace(/\s+/g,' ').trim();
       targets = new Map();
@@ -147,7 +138,7 @@ define([], function () {
       doc.addEventListener('click',event=>{ if (event.target.closest('a,area')) event.preventDefault(); },true);
       doc.addEventListener('auxclick',event=>event.preventDefault(),true);
       doc.addEventListener('submit',event=>event.preventDefault(),true);
-    });
+    }
     choice.addEventListener('click',()=>request(false),{once:true});
     form.addEventListener('submit',event=>{event.preventDefault(); request(false);});
     store.addEventListener('change',()=>request(false));
