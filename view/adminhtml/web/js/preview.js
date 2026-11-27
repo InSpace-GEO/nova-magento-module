@@ -704,11 +704,12 @@ function preparePreviewContent(doc) {
   function contentMatches(region,prefix,contentFields,handle,index) {
       const item = contentFields[handle];
       if (!item) return [];
+      const selector = prefix + (item.tag === 'div' ? 'div[data-content-type="text"][data-element="main"]' : item.tag);
       if (item.run) {
         const key = 'run:' + item.tag;
         if (!index.has(key)) {
           const byText = new Map();
-          for (const parent of region.querySelectorAll(prefix+item.tag)) {
+          for (const parent of region.querySelectorAll(selector)) {
             if (!parent.childElementCount || parent.hasAttribute('data-nova-preview-run')) continue;
             for (const child of Array.from(parent.childNodes)) {
               const wrapped = child.nodeType === 1 && child.hasAttribute('data-nova-preview-run');
@@ -731,7 +732,7 @@ function preparePreviewContent(doc) {
       }
       if (!index.has(item.tag)) {
         const byText = new Map();
-        for (const node of region.querySelectorAll(prefix+item.tag)) {
+        for (const node of region.querySelectorAll(selector)) {
           if (node.hasAttribute('data-nova-preview-run')) continue;
           if (node.childElementCount && item.tag !== 'a') continue;
           const text = item.tag === 'img' ? node.getAttribute('alt') || '' : node.textContent.trim().replace(/\s+/g,' ');

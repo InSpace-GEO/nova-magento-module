@@ -187,6 +187,16 @@ try {
     }
     $positional = '<p>Remove</p><p>Keep</p><p>Map</p>';
     $paths = array_keys(ContentFields::discover($positional));
+    $builder = '<div>Theme copy</div><div data-content-type="text" data-element="main" class="intro">Before <strong>bold</strong> after</div>'
+        .'<div data-element="main" data-content-type="text">Optional</div><blockquote>Quote</blockquote>';
+    $builderFields = array_map(fn ($field)=>$field['text'],ContentFields::discover($builder));
+    $builderKeys = array_flip($builderFields);
+    if (isset($builderKeys['Theme copy']) || count($builderFields) !== 5
+        || ContentFields::replace($builder,[$builderKeys['Before']=>'Start',$builderKeys['bold']=>'emphasis',
+            $builderKeys['after']=>'finish',$builderKeys['Optional']=>null,$builderKeys['Quote']=>'Citation'])
+            !== strtr($builder,['Before'=>'Start','bold'=>'emphasis','after'=>'finish','Optional'=>'','Quote'=>'Citation'])) {
+        throw new RuntimeException('Page Builder text discovery or replacement changed the native layout.');
+    }
     $mixed = '<p data-note="x > y">A &amp; B <strong>old</strong> tail</p><p>{{block name="demo"}}<em>fixed</em></p>';
     $parts = array_map(fn ($field)=>$field['text'],ContentFields::discover($mixed));
     $lead = array_search('A & B',$parts,true);

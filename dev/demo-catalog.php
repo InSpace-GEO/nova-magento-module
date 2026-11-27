@@ -24,6 +24,8 @@ $categories = $services->get(CategoryRepositoryInterface::class);
 $products = $services->get(ProductRepositoryInterface::class);
 $root = $categories->get($store->getRootCategoryId(), 0);
 foreach ([
+    ['demo-kleurstaal', 'Een kleurstaal bekijken', '1column', 'Vergelijk de kleur op verschillende momenten.',
+        '<div data-content-type="text" data-appearance="default" data-element="main">Bekijk de staal bij <strong>daglicht</strong> en bij kunstlicht.</div><blockquote>Neem de tijd om beide kleuren te vergelijken.</blockquote>'],
     ['demo-behangbegrippen', 'Begrippen bij het behangen', '1column', 'Een woordenlijst voor het ophangen van fotobehang.',
         '<dl><dt>Patroonrapport</dt><dd>De afstand waarop een patroon zich herhaalt.</dd><dt>Snijmarge</dt><dd>Extra ruimte om de baan op maat te snijden.</dd></dl>'],
     ['demo-montagevraag', 'Een montagevraag stellen', '1column', 'Stuur een vraag naar de montageadviseur.',
