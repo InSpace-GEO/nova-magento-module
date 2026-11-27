@@ -109,16 +109,18 @@ final class DraftWriter
         if (strcasecmp($family['primary_language'],str_replace('_','-',$delivery['language'])) !== 0) {
             throw new RuntimeException('The original URL differs from the delivery family.');
         }
-        if ($relative) {
-            $url = (string)parse_url($url,PHP_URL_PATH);
-            $primary = '/'.ltrim($primary,'/');
-        }
-        if (rtrim($primary,'/') !== rtrim($url,'/')) { throw new RuntimeException('The original URL differs from the delivery family.'); }
+        if (!self::matchesPrimaryUrl($primary,$url)) { throw new RuntimeException('The original URL differs from the delivery family.'); }
         return $family['url_group_id'];
     }
 
+    public static function matchesPrimaryUrl(string $primary,string $url): bool
+    {
+        return parse_url($primary,PHP_URL_SCHEME) !== null ? rtrim($primary,'/') === rtrim($url,'/')
+            : rtrim('/'.ltrim($primary,'/'),'/') === rtrim((string)parse_url($url,PHP_URL_PATH),'/');
+    }
+
     /** Called with the destination locked, immediately before reserving or updating the native target. */
-    public static function pinOriginal(string $file,array &$record,?string $group,array $owner,array $delivery,string $type): void
+    public static function pinOriginal(string $file,array &$record,?string $group,array $owner,array $delivery,string $type,bool $verified = false): void
     {
         if ($group === null) { return; }
         if (isset($record['url_group_id']) && $record['url_group_id'] !== $group) {
@@ -138,7 +140,7 @@ final class DraftWriter
             } else { self::record($path,$pin); }
             if (!isset($record['url_group_id'])) {
                 $record['url_group_id'] = $group;
-                if ($type === 'cms_page') { $record['family_verified'] = false; }
+                if ($type === 'cms_page') { $record['family_verified'] = $verified; }
                 self::record($file,$record);
             }
         } finally { fclose($lock); }
@@ -149,6 +151,43 @@ final class DraftWriter
         return $directory.'/family-'.hash('sha256',json_encode([$owner[0],$owner[1],$group],JSON_THROW_ON_ERROR));
     }
 
+    /** Find a previously delivered page through the same store routing and ownership checks as a native write. */
+    private static function findOriginalPage(string $directory,array $family,array $owner,array $views): array
+    {
+        $primary = $family['primary_url'];
+        $language = strtolower($family['primary_language']);
+        $urls = [$primary=>true];
+        if (parse_url($primary,PHP_URL_SCHEME) === null) {
+            $urls = [];
+            foreach ($views as $view) {
+                foreach ($view['bases'] as $base) {
+                    $parts = parse_url($base);
+                    $authority = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+                    $urls[$authority.'/'.ltrim($primary,'/')] = true;
+                }
+            }
+        }
+        $matches = [];
+        $expectedOwner = [...array_slice($owner,0,4),$family['primary_url_id']];
+        foreach (array_keys($urls) as $url) {
+            try { [$store,$identifier] = self::resolveStorePath(rtrim($url,'/'),$language,[0],$views); }
+            catch (RuntimeException) { continue; }
+            $destination = hash('sha256',json_encode([$store,$identifier],JSON_THROW_ON_ERROR));
+            $file = $directory.'/'.$destination;
+            if (isset($matches[$destination]) || !is_file($file)) { continue; }
+            $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
+            if (empty($record['page_id']) || array_slice($record['owner'] ?? [],0,5) !== $expectedOwner) { continue; }
+            $confirmed = $record['confirmed_url'] ?? DraftDelivery::confirmedPageUrl(dirname($directory),$record);
+            if ($confirmed === null || !self::matchesPrimaryUrl($primary,$confirmed)
+                || (isset($record['confirmed_language']) && $record['confirmed_language'] !== $language)) { continue; }
+            $matches[$destination] = ['destination'=>$destination,'owner'=>$record['owner'],'language'=>$language,
+                'url'=>$confirmed,'type'=>'cms_page'];
+        }
+        if (count($matches)>1) { throw new RuntimeException('Multiple delivered CMS pages match this original. Review the store views.'); }
+        if (!$matches) { throw new WaitingForOriginal($family); }
+        return reset($matches);
+    }
+
     private function bindPageFamily(string $file,array &$record,?string $group,array $owner,array $delivery,int $storeId,array $views): void
     {
         $family = $delivery['url_family'] ?? null;
@@ -157,14 +196,12 @@ final class DraftWriter
             return;
         }
         $path = self::familyPath(dirname($file),$owner,$family['url_group_id']);
-        if (!is_file($path)) { throw new WaitingForOriginal($family); }
-        $pin = json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR);
+        $pin = is_file($path) ? json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR)
+            : self::findOriginalPage(dirname($file),$family,$owner,$views);
         $primary = $family['primary_url'];
-        $relative = parse_url($primary,PHP_URL_SCHEME) === null;
-        $actual = $relative ? parse_url($pin['url'],PHP_URL_PATH) : $pin['url'];
         if ($pin['type'] !== 'cms_page' || $pin['language'] !== strtolower($family['primary_language'])
             || array_slice($pin['owner'],0,5) !== [...array_slice($owner,0,4),$family['primary_url_id']]
-            || rtrim($relative ? '/'.ltrim($primary,'/') : $primary,'/') !== rtrim($actual,'/')) {
+            || !self::matchesPrimaryUrl($primary,$pin['url'])) {
             throw new RuntimeException('The URL family identifies a different original CMS page.');
         }
         [$store,$identifier] = self::resolveStorePath($pin['url'],$pin['language'],[0],$views);
@@ -176,7 +213,8 @@ final class DraftWriter
         $original = is_file($journal) ? json_decode(file_get_contents($journal),true,flags:JSON_THROW_ON_ERROR) : [];
         if (empty($original['page_id']) || ($original['family_verified'] ?? true) === false || isset($original['pending'])) { throw new WaitingForOriginal($family); }
         $page = $this->pages->getById($original['page_id']);
-        if ($original['owner'] !== $pin['owner'] || ($original['url_group_id'] ?? null) !== $family['url_group_id']
+        if ($original['owner'] !== $pin['owner'] || isset($original['original_page_id'])
+            || (isset($original['url_group_id']) && $original['url_group_id'] !== $family['url_group_id'])
             || $page->getIdentifier() !== $identifier || array_map('intval',(array)$page->getStoreId()) !== [$store]
             || $this->hasForeignRewrite($store,$identifier,(string)$page->getId())) {
             throw new RuntimeException('The original CMS page or its store assignment changed.');
@@ -184,6 +222,21 @@ final class DraftWriter
         $relation = ['original_page_id'=>(string)$page->getId(),'url_group_id'=>$family['url_group_id']];
         if (isset($record['page_id']) || isset($record['url_group_id'])) {
             if (($record['original_page_id'] ?? null) !== $relation['original_page_id'] || ($record['url_group_id'] ?? null) !== $relation['url_group_id']) { throw new RuntimeException('The regional page already belongs to another destination.'); }
+        }
+        if (!isset($original['url_group_id']) || !is_file($path)) {
+            if ((isset($original['confirmed_url']) && $original['confirmed_url'] !== $pin['url'])
+                || (isset($original['confirmed_language']) && $original['confirmed_language'] !== $pin['language'])) {
+                throw new RuntimeException('The original CMS page delivery changed during localization.');
+            }
+            // The member already holds its destination lock. Avoid waiting on a concurrent reverse dependency.
+            $lock = fopen($journal.'.lock','c');
+            if (!$lock || !flock($lock,LOCK_EX | LOCK_NB)) { throw new RuntimeException('The original CMS page is being updated.'); }
+            try {
+                if (json_decode(file_get_contents($journal),true,flags:JSON_THROW_ON_ERROR) !== $original) {
+                    throw new RuntimeException('The original CMS page changed during localization.');
+                }
+                self::pinOriginal($journal,$original,$family['url_group_id'],$pin['owner'],$pin,'cms_page',true);
+            } finally { fclose($lock); }
         }
         // Magento stores localized CMS pages as separate native records. Reserve one per family and store.
         $slot = $path.'-store-'.$storeId;
@@ -339,10 +392,12 @@ final class DraftWriter
                 }
             }
             $this->bindPageFamily($file,$record,$group,$owner,$delivery,$storeId,$views);
-            if ($group !== null && empty($record['family_verified'])) {
-                $record['family_verified'] = true;
+            if ($group !== null && empty($record['family_verified'])) { $record['family_verified'] = true; $finishUpdate = true; }
+            if (!empty($finishUpdate) || ($record['confirmed_url'] ?? null) !== $url || ($record['confirmed_language'] ?? null) !== $language) {
+                $record['confirmed_url'] = $url;
+                $record['confirmed_language'] = $language;
                 $this->record($file,$record);
-            } elseif (!empty($finishUpdate)) { $this->record($file,$record); }
+            }
             $active = (bool)$saved->isActive();
             return (string)$saved->getId();
         } finally { flock($lock,LOCK_UN); fclose($lock); }

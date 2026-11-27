@@ -57,8 +57,13 @@ try {
     $write = fn ($item,$layout) => $writer->create($dir,$item,$layout,(string)$actor->getId(),true,true,true);
     try { $write($member,$localPlan); throw new LogicException('Translation was created before the original.'); }
     catch (\InSpace\Nova\WaitingForOriginal $expected) {}
+    unset($primary['url_family']);
     $primaryId = $write($primary,$plan);
+    $wrong = ['url_family'=>['primary_url_id'=>'991']+$family]+$member;
+    try { $write($wrong,$localPlan); throw new LogicException('Claimed an original with a different service URL ID.'); }
+    catch (\InSpace\Nova\WaitingForOriginal $expected) {}
     $memberId = $write($member,$localPlan);
+    if ($write(['url_family'=>$family]+$primary,$plan) !== $primaryId) { throw new RuntimeException('Replaying the original lost its adopted family.'); }
     if ($primaryId === $memberId || $write($member,$localPlan) !== $memberId
         || $pages->getById($primaryId)->getTitle() !== 'Original sample'
         || array_map('intval',$pages->getById($memberId)->getStoreId()) !== [$regionalId]) {

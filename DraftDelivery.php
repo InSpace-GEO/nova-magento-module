@@ -73,6 +73,28 @@ final class DraftDelivery
         return $job['draft_id'];
     }
 
+    /** Older native journals omitted the URL. Recover it from the acknowledged receipt for the same write. */
+    public static function confirmedPageUrl(string $directory,array $record): ?string
+    {
+        $root = $directory.'/attempts';
+        if (!is_dir($root)) { return null; }
+        [$site,,$delivery,$version,$sha] = $record['identity'];
+        foreach (new \FilesystemIterator($root) as $file) {
+            if (!$file->isFile() || !preg_match('/^[a-f0-9]{64}$/D',$file->getFilename())) { continue; }
+            $job = json_decode(file_get_contents($file->getPathname()),true);
+            $event = $job['event'] ?? [];
+            if (($job['phase'] ?? null) !== 'complete' || ($event['kind'] ?? null) !== 'publication_succeeded'
+                || ($event['delivery_id'] ?? null) !== $delivery || ($event['site_id'] ?? null) !== $site
+                || ($event['content_item_version_id'] ?? null) !== $version || ($event['source_sha256'] ?? null) !== $sha
+                || ($event['version_number'] ?? null) !== $record['version'] || !is_string($event['publication']['url'] ?? null)
+                || ($event['publication']['native']['system'] ?? null) !== 'magento' || ($event['publication']['native']['type'] ?? null) !== 'cms_page'
+                || ($event['publication']['native']['id'] ?? null) !== (string)$record['page_id']) { continue; }
+            $key = hash('sha256',json_encode([$record['owner'][0],$site,$delivery,$event['attempt_id']],JSON_THROW_ON_ERROR));
+            if ($key === $file->getFilename()) { return $event['publication']['url']; }
+        }
+        return null;
+    }
+
     private static function isUuid(mixed $value): bool
     {
         return is_string($value) && preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iD',$value) === 1;

@@ -157,6 +157,10 @@ try {
             if (\InSpace\Nova\DraftWriter::originalGroup($snapshot) !== null) {
                 $result['original_family'] = \InSpace\Nova\WaitingForOriginal::key($snapshot['url_family']);
             }
+            if (!isset($snapshot['url_family']) && ($publication['native']['type'] ?? null) === 'cms_page') {
+                $result['original_slot'] = ':'.$snapshot['url_id'].':'.strtolower(str_replace('_','-',$snapshot['language']));
+                $result['original_url'] = $snapshot['url'];
+            }
             $public = ($publication['cms_status'] ?? null) === 'enabled';
             $result[$public ? 'page_id' : 'draft_id'] = $nativeId;
             if ($worker || $report) {

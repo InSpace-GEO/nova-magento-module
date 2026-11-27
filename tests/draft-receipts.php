@@ -131,6 +131,15 @@ try {
         || $history[3]['publication']['native']['id'] !== $id || $history[3]['publication']['url_status'] !== 'provisional') {
         throw new RuntimeException('Incorrect receipt identity, order or native evidence.');
     }
+    $journal = $dir.'/drafts/'.hash('sha256',json_encode([(int)$store->getId(),$slug],JSON_THROW_ON_ERROR));
+    $retained = json_decode(file_get_contents($journal),true,flags:JSON_THROW_ON_ERROR);
+    $foreign = $retained;
+    $foreign['owner'][0] = 'https://different-service.test';
+    if (\InSpace\Nova\DraftDelivery::confirmedPageUrl($dir,$retained) !== $delivery['url']
+        || \InSpace\Nova\DraftDelivery::confirmedPageUrl($dir,$foreign) !== null
+        || \InSpace\Nova\DraftDelivery::confirmedPageUrl($dir,['page_id'=>'0']+$retained) !== null) {
+        throw new RuntimeException('Legacy migration lost the receipt URL or accepted a different service or page.');
+    }
     echo "Receipt retries replayed both events around one verified native draft.\n";
     $publish = ['id'=>'00000000-0000-4000-8000-000000000088','language'=>'en','url'=>$base.'/wandadvies/'.$slug.'-public','publication_status'=>'publish']+$delivery;
     $publicBytes = json_encode($publish,JSON_THROW_ON_ERROR);
