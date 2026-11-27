@@ -262,6 +262,44 @@ function setupWizard(shell) {
 }
 
 function setupRules(form) {
+  let renewSession = false;
+  async function requestLayout(data) {
+    const expired = 'Your admin session needs to be renewed. Sign in again in another tab, then retry here. Your edits are still in this tab.';
+    if (renewSession) {
+      const page = await fetch(location.href,{cache:'no-store',mode:'same-origin'});
+      let documentCopy = new DOMParser().parseFromString(await page.text(),'text/html');
+      if (!documentCopy.querySelector('form.nova-workspace')) {
+        // A new Magento session can redirect the previous secret-key URL to the dashboard.
+        const mapping = documentCopy.querySelector('a[href*="/nova/mapping/"]');
+        if (mapping && new URL(mapping.href,location.href).origin === location.origin) {
+          const current = await fetch(mapping.href,{cache:'no-store',mode:'same-origin'});
+          documentCopy = new DOMParser().parseFromString(await current.text(),'text/html');
+        }
+      }
+      const fresh = documentCopy.querySelector(form.hasAttribute('data-category-examples') ? 'form[data-category-examples]' : 'form.nova-workspace:not([data-category-examples])');
+      const name = 'form_key';
+      const token = fresh?.elements.namedItem(name)?.value;
+      if (!token) throw Error(expired);
+      form.elements.namedItem(name).value = token;
+      data.set(name,token);
+      form.dataset.ruleUrl = fresh.dataset.ruleUrl;
+      renewSession = false;
+    }
+    const response = await fetch(form.dataset.ruleUrl,{method:'POST',body:data,mode:'same-origin',
+      headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+    let result = null;
+    let loginPage = false;
+    if (response.headers.get('content-type')?.includes('text/html')) {
+      loginPage = (await response.text()).includes('login[username]');
+    } else {
+      result = await response.json().catch(() => null);
+    }
+    if (response.status === 401 || response.status === 419 || loginPage || result?.ajaxExpired) {
+      renewSession = true;
+      throw Error(expired);
+    }
+    return {response,result};
+  }
   const shell = form.closest('[data-nova-wizard]');
   const entry = form.elements.category_id || form.elements.page_id;
   const field = form.elements.field;
@@ -542,9 +580,7 @@ function setupRules(form) {
     reload.hidden = true;
     status.textContent = saving ? 'Saving layout…' : 'Loading layout…';
     try {
-      const response = await fetch(form.dataset.ruleUrl, {method:'POST', body:data, credentials:'same-origin',
-        headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
-      const result = await response.json().catch(() => null);
+      const {response,result} = await requestLayout(data);
       if (saving && result?.conflict && (response.ok || response.status === 409)) {
         previous.conflict = true;
         if (active === identity) {
@@ -637,10 +673,8 @@ function setupRules(form) {
     sync.disabled = pathSync.disabled = true;
     status.textContent = 'Synchronizing the saved layout…';
     try {
-      const response = await fetch(form.dataset.ruleUrl,{method:'POST',body:data,credentials:'same-origin',
-        headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
-      const result = await response.json();
-      if (!response.ok || !result.template_id) throw Error(result.error || 'Could not synchronize the layout.');
+      const {response,result} = await requestLayout(data);
+      if (!response.ok || !result?.template_id) throw Error(result?.error || 'Could not synchronize the layout.');
       if (scope() === identity) status.textContent = 'Synchronized layout revision ' + result.layout_revision + ' · Template revision ' + result.template_revision + (prefix ? ' · ' + prefix : '');
     } catch (error) {
       if (scope() === identity) status.textContent = error.message;
