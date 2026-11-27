@@ -24,7 +24,9 @@ class Ready implements HttpPostActionInterface, CsrfAwareActionInterface
         $status = Connection::acceptReady($this->dirs->getPath(DirectoryList::VAR_DIR).'/nova-private',
             (string)$this->config->get('crypt/key'),$this->request->getContent(),
             (string)$this->request->getHeader('X-Nova-Timestamp'),(string)$this->request->getHeader('X-Nova-Signature'));
-        if ($status === 202) { ReadyWake::runAfterResponse(BP,dirname(__DIR__,2).'/bin/inspect-deliveries.php'); }
+        if ($status === 202 && !ReadyWake::runAfterResponse(BP,dirname(__DIR__,2).'/bin/inspect-deliveries.php')) {
+            $status = 503;
+        }
         return $this->json->create()->setHttpResponseCode($status)->setHeader('Cache-Control','private, no-store',true)
             ->setData($status === 202 ? ['accepted'=>true,'wake_accepted'=>true] : ['accepted'=>false]);
     }

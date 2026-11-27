@@ -33,7 +33,9 @@ class Connection extends Action implements HttpPostActionInterface
             }
             $result = \InSpace\Nova\Connection::handle($this->dirs->getPath(DirectoryList::VAR_DIR).'/nova-private',
                 (string)$this->config->get('crypt/key'), $input);
-            if ($result['resume_discovery']) { \InSpace\Nova\ReadyWake::runAfterResponse(BP,dirname(__DIR__,3).'/bin/inspect-deliveries.php'); }
+            if ($result['resume_discovery'] && !\InSpace\Nova\ReadyWake::runAfterResponse(BP,dirname(__DIR__,3).'/bin/inspect-deliveries.php')) {
+                throw new \RuntimeException('Delivery check pending. Check the PHP CLI executable, worker script and web PHP process functions.');
+            }
             return $response->setData($result);
         } catch (\InvalidArgumentException|\RuntimeException $e) {
             return $response->setHttpResponseCode(422)->setData(['error'=>$e->getMessage()]);
