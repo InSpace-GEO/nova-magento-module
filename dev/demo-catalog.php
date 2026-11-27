@@ -69,6 +69,7 @@ if (!$landingBlock->getId()) {
     $landingBlock = $services->get(BlockRepositoryInterface::class)->save($landingBlock);
 }
 foreach ([
+    ['demo-proefdrukken', 'Proefdrukken', '<figure><img src="{{view url=\'images/logo.svg\'}}" alt="Voorbeeld van een drukproef" width="180"><figcaption>Controleer de lijnen op de drukproef.</figcaption></figure>', []],
     ['demo-kleurcollectie', 'Kleurcollectie', '<section><h2>Warme tinten</h2><p>Vergelijk twee stalen bij daglicht.</p><a href="/demo-materiaalkeuze">Bekijk de materialen</a></section>', []],
     ['demo-etalagegids', 'Etalagegids', 'Praktische tips voor de inrichting van een winkelraam.', []],
     ['demo-bosmotieven', 'Bosmotieven', 'Wandbeelden in zachte groentinten.', [

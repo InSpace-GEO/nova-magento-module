@@ -238,7 +238,7 @@ function setupWizard(shell) {
     if (!form) continue;
     if (form.hasAttribute('data-category-examples')) {
       setupRules(form);
-      setupCategoryExamples(form,choice,preparePreviewContent,contentMatches,setupViewport,markPreview,setupExampleFrame);
+      setupCategoryExamples(form,choice,preparePreviewContent,contentMatches,setupViewport,markPreview,setupExampleFrame,setupFieldChoices);
       form.querySelector('[data-next]').onclick = () => { render(3); form.elements.field.focus(); };
       continue;
     }
@@ -868,6 +868,48 @@ function setupExampleFrame(form, frame, status, resize, onReady) {
   return {open, isReady:() => ready};
 }
 
+function setupFieldChoices(form) {
+  const field = form.elements.field;
+  const choices = document.createElement('fieldset');
+  choices.className = 'nova-preview-choices';
+  choices.hidden = true;
+  const legend = document.createElement('legend');
+  legend.textContent = 'Fields at this location';
+  choices.append(legend);
+  form.querySelector('[data-rule-inputs]').prepend(choices);
+
+  function showChoices(handles) {
+    choices.replaceChildren(legend);
+    const available = [...field.options].filter(option => handles.includes(option.value));
+    choices.hidden = available.length < 2;
+    if (choices.hidden) return;
+    for (const option of available) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.value = option.value;
+      button.textContent = option.textContent.trim();
+      button.append(document.createElement('small'));
+      choices.append(button);
+    }
+  }
+  choices.addEventListener('click',event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    field.value = button.value;
+    field.dispatchEvent(new Event('change'));
+  });
+
+  function update(states) {
+    if (!choices.hidden && ![...choices.querySelectorAll('button')].some(button => button.value === field.value)) showChoices([]);
+    for (const button of choices.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed',String(button.value === field.value));
+      const state = states[button.value];
+      button.lastElementChild.textContent = state === 'mapped' ? ' · Mapped' : state === 'omit' ? ' · Omitted' : '';
+    }
+  }
+  return {show:showChoices, update};
+}
+
 function setup(form) {
   const entry = form.querySelector('[name="entryId"], [name="entry"], [name="page_id"]');
   const field = form.elements.field;
@@ -921,43 +963,9 @@ function setup(form) {
   });
   form.addEventListener('submit', event => event.preventDefault());
 
-  const choices = document.createElement('fieldset');
-  choices.className = 'nova-preview-choices';
-  choices.hidden = true;
-  const legend = document.createElement('legend');
-  legend.textContent = 'Fields at this location';
-  choices.append(legend);
-  form.querySelector('[data-rule-inputs]').prepend(choices);
-
-  function showChoices(handles) {
-    choices.replaceChildren(legend);
-    const available = [...field.options].filter(option => handles.includes(option.value));
-    choices.hidden = available.length < 2;
-    if (choices.hidden) return;
-    for (const option of available) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.value = option.value;
-      button.textContent = option.textContent.trim();
-      button.append(document.createElement('small'));
-      choices.append(button);
-    }
-  }
-  choices.addEventListener('click',event => {
-    const button = event.target.closest('button');
-    if (!button) return;
-    field.value = button.value;
-    field.dispatchEvent(new Event('change'));
-  });
-
+  const fieldChoices = setupFieldChoices(form);
   function selectTarget(reveal = true) {
-    if (!choices.hidden && ![...choices.querySelectorAll('button')].some(button => button.value === field.value)) showChoices([]);
-    for (const button of choices.querySelectorAll('button')) {
-      button.setAttribute('aria-pressed',String(button.value === field.value));
-      const state = previewStates[button.value];
-      button.lastElementChild.textContent = state === 'mapped' ? ' · Mapped' : state === 'omit' ? ' · Omitted' : '';
-    }
-
+    fieldChoices.update(previewStates);
     restore();
     restore = () => {};
     if (!preview.isReady()) return;
@@ -1026,7 +1034,7 @@ function setup(form) {
         let handles = marker && current.get(marker.dataset.novaField)?.includes(marker)
           ? [marker.dataset.novaField]
           : [...current].filter(([,nodes]) => nodes.some(node => node.contains(event.target))).map(([handle]) => handle);
-        showChoices(handles);
+        fieldChoices.show(handles);
         // A formatted label can sit inside a separately mapped link URL.
         if (handles.length > 1) {
           const nested = handles.filter(handle => handles.every(other => other === handle ||
@@ -1084,7 +1092,7 @@ function setup(form) {
     load();
   }
   function load() {
-    showChoices([]);
+    fieldChoices.show([]);
     restore();
     restore = () => {};
     const base = store.selectedOptions[0]?.dataset.base;

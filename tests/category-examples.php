@@ -197,3 +197,26 @@ try {
     }
     echo "Formatted category heading, link URL, omitted paragraph and independent editorial changes passed.\n";
 } finally { $repository->delete($repository->get($categoryId,0)); }
+
+$sample = $examples->search($id,'demo-proefdrukken')['categories'][0];
+$design = $examples->describe($id,$sample['id']);
+$labels = \InSpace\Nova\ContentFields::templateLabels(\InSpace\Nova\ContentFields::discover($design['values']['description']));
+$image = array_search('Image URL 1',$labels,true);
+$alt = array_search('Image description 1',$labels,true);
+if (!$image || !$alt) { throw new RuntimeException('Missing category image fields.'); }
+$slug = 'nova-category-image-'.bin2hex(random_bytes(8));
+$delivery['url'] = $base.'/'.$slug.'.html';
+$scope = ['catalog_category',$id,$design['page_layout'],$design['display_mode'],$design['landing_block_id'],$design['id']];
+$plan = ['scope'=>$scope,'example'=>$design,'values'=>[$image=>'/static/frontend/Magento/luma/en_US/images/logo.svg'],'omit_on_create'=>[$alt]];
+$categoryId = $writer->create($directory,$delivery,$plan,(string)$actor->getId(),true,true);
+try {
+    $guest = new DOMDocument();
+    $guest->loadHTML(file_get_contents('http://127.0.0.1/'.$slug.'.html',false,
+        stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]])),LIBXML_NOERROR|LIBXML_NOWARNING);
+    $imageNode = (new DOMXPath($guest))->query('//*[contains(concat(" ",normalize-space(@class)," "), " category-description ")]//img')->item(0);
+    if (!$imageNode || $imageNode->getAttribute('src') !== $plan['values'][$image] || !$imageNode->hasAttribute('alt') || $imageNode->getAttribute('alt') !== ''
+        || $writer->create($directory,$delivery,$plan,(string)$actor->getId(),true,true) !== $categoryId) {
+        throw new RuntimeException('Storefront category image URL, decorative alt or delivery replay differs from its layout.');
+    }
+    echo "Published a category with a mapped image URL and an explicitly empty alt attribute. Replay retained the category ID.\n";
+} finally { $repository->delete($repository->get($categoryId,0)); }

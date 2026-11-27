@@ -1,6 +1,6 @@
 define([], function () {
   'use strict';
-  return function setupCategoryExamples(form, choice, preparePreviewContent, contentMatches, setupViewport, markPreview, setupExampleFrame) {
+  return function setupCategoryExamples(form, choice, preparePreviewContent, contentMatches, setupViewport, markPreview, setupExampleFrame, setupFieldChoices) {
     const store = form.elements.store_id;
     const category = form.elements.category_id;
     const status = form.querySelector('[role=status]');
@@ -8,6 +8,7 @@ define([], function () {
     const frame = form.querySelector('iframe');
     const field = form.elements.field;
     const shell = form.closest('[data-nova-wizard]');
+    const fieldChoices = setupFieldChoices(form);
     let values = {};
     let contentFields = {};
     let targets = new Map();
@@ -19,6 +20,7 @@ define([], function () {
     const resizePreview = setupViewport(form,frame,highlight);
     const preview = setupExampleFrame(form,frame,previewStatus,resizePreview,bindPreview);
     function highlight() {
+      fieldChoices.update(states);
       restore();
       restore = () => {};
       if (!preview.isReady()) return;
@@ -44,6 +46,7 @@ define([], function () {
       restore();
       states = {};
       targets.clear();
+      fieldChoices.show([]);
       contentFields = {};
       for (const option of Array.from(field.options)) if (option.dataset.categoryElement) option.remove();
       fields.replaceChildren();
@@ -125,13 +128,19 @@ define([], function () {
         }
         main.addEventListener('click',event=>{
           if (shell.dataset.step !== '3') return;
+          const handles = [];
           for (let node = event.target; node && node !== main; node = node.parentElement) {
-            const handles = [...targets].filter(([,target])=>target === node).map(([handle])=>handle);
-            if (!handles.length) continue;
-            field.value = handles[(handles.indexOf(field.value)+1) % handles.length];
-            field.dispatchEvent(new Event('change'));
-            break;
+            for (const [handle,target] of targets) {
+              if (target === node && (handle !== 'description' || !handles.length)) handles.push(handle);
+            }
           }
+          fieldChoices.show(handles);
+          if (!handles.length) {
+            previewStatus.textContent = 'Choose a destination from the field list to map this part of the category.';
+            return;
+          }
+          field.value = handles[(handles.indexOf(field.value)+1) % handles.length];
+          field.dispatchEvent(new Event('change'));
         });
         highlight();
       }
