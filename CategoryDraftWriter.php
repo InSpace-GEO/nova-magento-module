@@ -25,7 +25,7 @@ final class CategoryDraftWriter
         private PageFactory $pages
     ) {}
 
-    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier, bool $publish = false, bool $allowLiveUpdates = false, ?bool &$active = null): string
+    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier, bool $publish = false, bool $allowLiveUpdates = false, ?bool &$active = null, ?string $group = null): string
     {
         $design = $plan['example'] ?? [];
         $parentId = $design['parent_id'] ?? 0;
@@ -89,6 +89,7 @@ final class CategoryDraftWriter
                 if (empty($record['category_id']) || (isset($record['owner']) && $record['owner'] !== $owner)) {
                     throw new RuntimeException('A previous reservation for this category URL requires review.');
                 }
+                if ($group !== null && ($record['owner'] ?? null) !== $owner) { throw new RuntimeException('Original source ownership requires review.'); }
                 $id = $record['category_id'];
                 $updating = $record['identity'] !== $identity || isset($record['pending']);
                 if ($updating && (($record['owner'] ?? null) !== $owner || $version <= $record['version']
@@ -107,10 +108,12 @@ final class CategoryDraftWriter
                     throw new DestinationOccupied('The category destination URL is already in use.');
                 }
                 $targets = ContentFields::createdTargets($html,$regions);
-                DraftWriter::record($file,['identity'=>$identity]);
+                $record = ['identity'=>$identity];
+                DraftWriter::pinOriginal($file,$record,$group,$owner,$delivery,'category');
+                DraftWriter::record($file,$record);
                 $this->resource->save($category);
                 $id = (string)$category->getId();
-                $record = ['identity'=>$identity,'category_id'=>$id,'publish'=>$publish,'owner'=>$owner,'version'=>$version,
+                $record += ['category_id'=>$id,'publish'=>$publish,'owner'=>$owner,'version'=>$version,
                     'design'=>hash('sha256',$html),'targets'=>$targets,'samples'=>ContentFields::samples($values['description'],$targets)];
                 DraftWriter::record($file,$record);
             }
@@ -148,6 +151,7 @@ final class CategoryDraftWriter
                     throw new RuntimeException('The storefront URL no longer points to the delivered category.');
                 }
             }
+            DraftWriter::pinOriginal($file,$record,$group,$owner,$delivery,'category');
             if (!empty($updating)) {
                 $after = array_intersect_key($values,$plan['values']);
                 $edits = array_intersect_key($regions,$plan['values']);

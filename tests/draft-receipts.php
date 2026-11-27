@@ -252,6 +252,8 @@ try {
     mkdir($webFolder,0700,true);
     copy($folder.'/'.$template.'-1.json',$webFolder.'/'.$template.'-1.json');
     $webDelivery = ['id'=>'00000000-0000-4000-8000-0000000000ed','url'=>$delivery['url'].'-http']+$delivery;
+    $webDelivery['url_family'] = ['url_group_id'=>'73','primary_url_id'=>$webDelivery['url_id'],'primary_language'=>'en-US',
+        'primary_url'=>parse_url($webDelivery['url'],PHP_URL_PATH)];
     file_put_contents($dir.'/history.snapshot',json_encode($webDelivery,JSON_THROW_ON_ERROR));
     $offset = count(json_decode(file_get_contents($historyFile),true,flags:JSON_THROW_ON_ERROR));
     $socket = stream_socket_server('tcp://127.0.0.1:0');

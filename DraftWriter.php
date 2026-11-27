@@ -81,6 +81,61 @@ final class DraftWriter
             || (int)$rewrite->getRedirectType() !== 0 || $rewrite->getTargetPath() !== 'cms/page/view/page_id/'.$pageId);
     }
 
+    /** Validate the original before acknowledging or writing a family delivery. */
+    public static function originalGroup(array $delivery): ?string
+    {
+        $family = $delivery['url_family'] ?? null;
+        if ($family === null) { return null; }
+        if (!is_array($family) || count($family) !== 4 || !DeliveryPage::decimalId($family['url_group_id'] ?? null)
+            || !DeliveryPage::decimalId($family['primary_url_id'] ?? null) || !is_string($family['primary_language'] ?? null)
+            || !preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/iD',$family['primary_language'])
+            || !is_string($family['primary_url'] ?? null) || !ContentFields::validLink($family['primary_url'])
+            || !is_string($delivery['url'] ?? null) || !is_string($delivery['language'] ?? null)) {
+            throw new RuntimeException('The delivery has an invalid URL family.');
+        }
+        $primary = $family['primary_url'];
+        $url = $delivery['url'];
+        $relative = parse_url($primary,PHP_URL_SCHEME) === null;
+        if (strpbrk($primary,'?#') !== false || preg_match('~(?:^|/)(?:\.|%2e){1,2}(?:/|$)~i',$primary)) {
+            throw new RuntimeException('The primary URL in the delivery family is invalid.');
+        }
+        if ($family['primary_url_id'] !== ($delivery['url_id'] ?? null)
+            || strcasecmp($family['primary_language'],str_replace('_','-',$delivery['language'])) !== 0) {
+            throw new RuntimeException('This regional delivery requires a linked Magento store view.');
+        }
+        if ($relative) {
+            $url = (string)parse_url($url,PHP_URL_PATH);
+            $primary = '/'.ltrim($primary,'/');
+        }
+        if (rtrim($primary,'/') !== rtrim($url,'/')) { throw new RuntimeException('The original URL differs from the delivery family.'); }
+        return $family['url_group_id'];
+    }
+
+    /** Called with the destination locked, immediately before reserving or updating the native target. */
+    public static function pinOriginal(string $file,array &$record,?string $group,array $owner,array $delivery,string $type): void
+    {
+        if ($group === null) { return; }
+        if (isset($record['url_group_id']) && $record['url_group_id'] !== $group) {
+            throw new RuntimeException('This original already belongs to another URL family.');
+        }
+        $path = dirname($file).'/family-'.hash('sha256',json_encode([$owner[0],$owner[1],$group],JSON_THROW_ON_ERROR));
+        $pin = ['destination'=>basename($file),'owner'=>$owner,'language'=>strtolower(str_replace('_','-',$delivery['language'])),
+            'url'=>rtrim($delivery['url'],'/'),'type'=>$type];
+        $lock = fopen($path.'.lock','c');
+        if (!$lock || !flock($lock,LOCK_EX)) { throw new RuntimeException('Cannot lock the original URL family.'); }
+        try {
+            if (is_file($path)) {
+                if (json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR) !== $pin) {
+                    throw new RuntimeException('This URL family already identifies another original.');
+                }
+            } else { self::record($path,$pin); }
+            if (!isset($record['url_group_id'])) {
+                $record['url_group_id'] = $group;
+                self::record($file,$record);
+            }
+        } finally { fclose($lock); }
+    }
+
     public function create(string $directory, array $delivery, array $plan, string $actorId, bool $verify = false, bool $allowPublish = false, bool $allowLiveUpdates = false, ?bool &$active = null): string
     {
         foreach (['client_id','domain_id','url_id','content_item_id','content_item_version_id'] as $key) {
@@ -89,9 +144,10 @@ final class DraftWriter
         $intent = PublicationPolicy::resolve($delivery,'draft');
         $publish = $allowPublish && $intent === 'publish';
         if (!is_int($delivery['version_number'] ?? null) || $delivery['version_number'] < 1
-            || isset($delivery['url_family']) || (!$publish && $intent !== 'draft')) {
+            || (!$publish && $intent !== 'draft')) {
             throw new RuntimeException('Delivery requires a different publication policy.');
         }
+        $group = self::originalGroup($delivery);
         $catalog = ($plan['scope'][0] ?? null) === 'catalog_category';
         $actor = $this->users->create()->load($actorId);
         if (!$actor->getId() || !$actor->getIsActive() || !$actor->getRole()->getId()
@@ -112,7 +168,7 @@ final class DraftWriter
             if ($this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) {
                 throw new RuntimeException('This URL belongs to a Magento storefront route.');
             }
-            return $this->categoryDrafts->create($directory,$delivery,$plan,$storeId,$identifier,$publish,$allowLiveUpdates,$active);
+            return $this->categoryDrafts->create($directory,$delivery,$plan,$storeId,$identifier,$publish,$allowLiveUpdates,$active,$group);
         }
         [$scope,$exampleId] = $plan['scope'];
         $stores = $scope;
@@ -160,6 +216,7 @@ final class DraftWriter
             if (is_file($file)) {
                 $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
                 if (empty($record['page_id']) || (isset($record['owner']) && $record['owner'] !== $owner)) { throw new RuntimeException('A previous reservation for this URL requires review.'); }
+                if ($group !== null && ($record['owner'] ?? null) !== $owner) { throw new RuntimeException('Original source ownership requires review.'); }
                 $saved = $this->pages->getById($record['page_id']);
                 if ($record['identity'] !== $identity || isset($record['pending'])) {
                     if (($record['owner'] ?? null) !== $owner || $delivery['version_number'] <= $record['version']
@@ -178,6 +235,7 @@ final class DraftWriter
                     $state = $saved->isActive() ? 'publish' : 'draft';
                     $publish = PublicationPolicy::resolve($delivery,$state,$state) === 'publish';
                     if (($saved->isActive() || $publish) && !$allowLiveUpdates) { throw new RuntimeException('This connection does not allow live page updates.'); }
+                    self::pinOriginal($file,$record,$group,$owner,$delivery,'cms_page');
                     $saved = $this->update($file,$record,$saved,$identity,$plan,$publish,$design);
                     $record['identity'] = $identity;
                     $record['version'] = $delivery['version_number'];
@@ -197,6 +255,7 @@ final class DraftWriter
                 }
                 $record = ['identity'=>$identity,'owner'=>$owner,'version'=>$delivery['version_number'],
                     'design'=>hash('sha256',(string)$design['content']),'targets'=>ContentFields::createdTargets((string)$design['content'],$changes)];
+                self::pinOriginal($file,$record,$group,$owner,$delivery,'cms_page');
                 $this->record($file,$record);
                 $saved = $this->pages->save($page);
                 $record['page_id'] = $saved->getId();
@@ -215,6 +274,7 @@ final class DraftWriter
                     throw new RuntimeException('Cannot verify the stored review page against its planned content.');
                 }
             }
+            self::pinOriginal($file,$record,$group,$owner,$delivery,'cms_page');
             if (!empty($finishUpdate)) { $this->record($file,$record); }
             $active = (bool)$saved->isActive();
             return (string)$saved->getId();

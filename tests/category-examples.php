@@ -89,6 +89,7 @@ try {
 $slug = 'nova-live-category-'.bin2hex(random_bytes(8));
 $delivery['url'] = $base.'/'.$slug.'.html';
 $delivery['publication_status'] = 'publish';
+$delivery['url_family'] = ['url_group_id'=>'55','primary_url_id'=>$delivery['url_id'],'primary_language'=>'en-US','primary_url'=>$delivery['url']];
 try {
     $writer->create($directory,$delivery,$plan,(string)$actor->getId());
     throw new LogicException('Published without opt-in.');
@@ -102,6 +103,26 @@ try {
     if (!$active || !$readActive($id) || $readActive(0)
         || $categoryId !== $writer->create($directory,$delivery,$plan,(string)$actor->getId(),false,true)) {
         throw new RuntimeException('Wrong stored visibility or identity after category publication.');
+    }
+    $alternate = ['url_family'=>['url_group_id'=>'56']+$delivery['url_family']]+$delivery;
+    try {
+        $writer->create($directory,$alternate,$plan,(string)$actor->getId(),false,true);
+        throw new LogicException('Moved the original category between URL families.');
+    } catch (RuntimeException $expected) { if (!str_contains($expected->getMessage(),'another URL family')) { throw $expected; } }
+    $otherUrl = $base.'/'.$slug.'-other.html';
+    $other = ['url'=>$otherUrl,'url_id'=>'31','url_family'=>['primary_url_id'=>'31','primary_url'=>$otherUrl]+$delivery['url_family']]+$delivery;
+    try {
+        $writer->create($directory,$other,$plan,(string)$actor->getId(),false,true);
+        throw new LogicException('Created a second original category for the same family.');
+    } catch (RuntimeException $expected) { if (!str_contains($expected->getMessage(),'another original')) { throw $expected; } }
+    foreach ([['primary_url_id'=>'31'],['primary_language'=>'nl'],['primary_url'=>$otherUrl]] as $changed) {
+        $invalid = ['url_family'=>$changed+$delivery['url_family']]+$delivery;
+        try {
+            $writer->create($directory,$invalid,$plan,(string)$actor->getId(),false,true);
+            throw new LogicException('Accepted a mismatched primary category.');
+        } catch (RuntimeException $expected) {
+            if (!str_contains($expected->getMessage(),'linked Magento') && !str_contains($expected->getMessage(),'original URL differs')) { throw $expected; }
+        }
     }
     $body = file_get_contents('http://127.0.0.1/'.$slug.'.html',false,
         stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
@@ -143,6 +164,7 @@ try {
     $repository->delete($repository->get($categoryId,0));
 }
 
+unset($delivery['url_family'],$next['url_family']);
 $rich = $examples->search($id,'demo-kleurcollectie')['categories'][0];
 $design = $examples->describe($id,$rich['id']);
 $html = $design['values']['description'];
