@@ -15,7 +15,11 @@ $services = Bootstrap::create(BP,$_SERVER)->getObjectManager();
 $services->get(State::class)->setAreaCode('adminhtml');
 $store = $services->get(StoreManagerInterface::class)->getDefaultStoreView();
 $base = rtrim($store->getBaseUrl('link',false),'/');
-if (rtrim($store->getBaseUrl('web',false),'/') !== 'http://127.0.0.1:18753') { throw new RuntimeException('This test requires the local Magento fixture.'); }
+$fixtureUrl = rtrim($store->getBaseUrl('web',false),'/');
+if (!in_array($fixtureUrl,['http://127.0.0.1:18753','http://127.0.0.1:18755'],true)) {
+    throw new RuntimeException('This test requires a local Magento preview store.');
+}
+$guestRequest = stream_context_create(['http'=>['header'=>'Host: 127.0.0.1:'.parse_url($fixtureUrl,PHP_URL_PORT)."\r\n",'follow_location'=>0]]);
 $pages = $services->get(PageRepositoryInterface::class);
 $example = $services->get(PageFactory::class)->create()->getCollection()->addFieldToFilter('identifier','demo-boswand')->getFirstItem();
 $example = $pages->getById($example->getId());
@@ -80,7 +84,7 @@ try {
         || $writer->create($dir,$delivery,$plan,(string)$actor->getId()) !== $id) {
         throw new RuntimeException('Review page data or retry mismatch.');
     }
-    $headers = get_headers('http://127.0.0.1'.parse_url($delivery['url'],PHP_URL_PATH),false,stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
+    $headers = get_headers('http://127.0.0.1'.parse_url($delivery['url'],PHP_URL_PATH),false,$guestRequest);
     if (!preg_match('/^HTTP\/\S+ 404\b/',$headers[0] ?? '')) { throw new RuntimeException('Anonymous storefront did not return 404.'); }
     try {
         $writer->create($dir,['url'=>$base.'/demo-boswand']+$delivery,$plan,(string)$actor->getId());
@@ -246,7 +250,7 @@ try {
     } catch (RuntimeException $e) { if (!str_contains($e->getMessage(),'needs review')) { throw $e; } }
     echo "Mapped links and image descriptions updated in place; omitted siblings and later editor changes were preserved.\n";
     $html = file_get_contents('http://127.0.0.1'.parse_url($delivery['url'],PHP_URL_PATH).'-blank',false,
-        stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
+        $guestRequest);
     $document = new DOMDocument();
     $document->loadHTML($html,LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
     if (!str_contains($document->textContent,'Blank heading fixture')) { throw new RuntimeException('Blank heading fixture did not render.'); }
@@ -254,7 +258,7 @@ try {
     foreach ($titles as $title) {
         if (trim($title->textContent) !== '') { throw new RuntimeException('The fixture theme uses a visible fallback heading.'); }
     }
-    echo "Luma rendered no visible content heading for the empty field\n";
+    echo "The storefront rendered no visible content heading for the empty field.\n";
     // Capturing a disabled CMS page must preserve its saved markup and never enable the example.
     $blank->setIsActive(false);
     $pages->save($blank);
