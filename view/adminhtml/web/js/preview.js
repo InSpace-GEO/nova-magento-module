@@ -210,6 +210,7 @@ function setupWizard(shell) {
     });
     editors.forEach(editor => { editor.hidden = editor !== active || step === 1; });
     if (step > 1) {
+      active.querySelector('form').dispatchEvent(new Event('nova-preview-open'));
       active.querySelector('form').dispatchEvent(new Event(step === 3 ? 'nova-rules-open' : 'nova-design-open'));
       active.querySelector('.nova-head h2').textContent = step === 2 ? 'Choose a design' : 'Content rules';
     }
@@ -848,7 +849,43 @@ function setup(form) {
   let loading = false;
   form.addEventListener('submit', event => event.preventDefault());
 
+  const choices = document.createElement('fieldset');
+  choices.className = 'nova-preview-choices';
+  choices.hidden = true;
+  const legend = document.createElement('legend');
+  legend.textContent = 'Fields at this location';
+  choices.append(legend);
+  form.querySelector('[data-rule-inputs]').prepend(choices);
+
+  function showChoices(handles) {
+    choices.replaceChildren(legend);
+    const available = [...field.options].filter(option => handles.includes(option.value));
+    choices.hidden = available.length < 2;
+    if (choices.hidden) return;
+    for (const option of available) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.value = option.value;
+      button.textContent = option.textContent.trim();
+      button.append(document.createElement('small'));
+      choices.append(button);
+    }
+  }
+  choices.addEventListener('click',event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    field.value = button.value;
+    field.dispatchEvent(new Event('change'));
+  });
+
   function selectTarget(reveal = true) {
+    if (!choices.hidden && ![...choices.querySelectorAll('button')].some(button => button.value === field.value)) showChoices([]);
+    for (const button of choices.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed',String(button.value === field.value));
+      const state = previewStates[button.value];
+      button.lastElementChild.textContent = state === 'mapped' ? ' · Mapped' : state === 'omit' ? ' · Omitted' : '';
+    }
+
     restore();
     restore = () => {};
     if (loading) return;
@@ -917,6 +954,7 @@ function setup(form) {
         let handles = marker && current.get(marker.dataset.novaField)?.includes(marker)
           ? [marker.dataset.novaField]
           : [...current].filter(([,nodes]) => nodes.some(node => node.contains(event.target))).map(([handle]) => handle);
+        showChoices(handles);
         // A formatted label can sit inside a separately mapped link URL.
         if (handles.length > 1) {
           const nested = handles.filter(handle => handles.every(other => other === handle ||
@@ -936,7 +974,7 @@ function setup(form) {
           const destination = handles.find(handle => handle.replace(/^link_(url|email)_/,'link_text_') === label && handle !== label);
           if (destination) handles = [field.value === label ? destination : label];
         }
-        if (handles.length !== 1) {
+        if (!handles.length) {
           status.textContent = 'This storefront element has no unique CMS page field. Choose a destination from the field list.';
           return;
         }
@@ -974,6 +1012,7 @@ function setup(form) {
     load();
   }
   function load() {
+    showChoices([]);
     restore();
     restore = () => {};
     const base = store.selectedOptions[0]?.dataset.base;
@@ -1013,7 +1052,7 @@ function setup(form) {
     }
     selectTarget();
   });
-  updateStoreList();
+  form.addEventListener('nova-preview-open', updateStoreList, {once:true});
 }
   return function (config, form) { setup(form); setupWizard(form.closest('[data-nova-wizard]')); };
 });
