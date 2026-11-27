@@ -59,22 +59,25 @@ define([], function () {
       }
     });
 
-    async function request(detail) {
+    async function request(detail, keepSelection = false) {
       const current = ++generation;
       const next = form.querySelector('[data-next]');
-      next.disabled = true;
-      values = {};
-      restore();
-      states = {};
-      targets.clear();
-      fieldChoices.show([]);
-      updateOptions({});
-      fields.replaceChildren();
-      preview.open(null);
-      if (!detail) {
+      const selected = keepSelection && !next.disabled ? category.selectedOptions[0] : null;
+      if (!selected) {
+        next.disabled = true;
+        values = {};
+        restore();
+        states = {};
+        targets.clear();
+        fieldChoices.show([]);
+        updateOptions({});
+        fields.replaceChildren();
+        preview.open(null);
+      }
+      if (!detail && !selected) {
         category.replaceChildren(new Option('Choose a category…',''));
         category.disabled = true;
-      } else if (!category.value) {
+      } else if (detail && !category.value) {
         status.textContent = 'Choose an example category.';
         return;
       }
@@ -87,10 +90,15 @@ define([], function () {
         const result = await response.json();
         if (current !== generation) return;
         if (!detail) {
+          category.replaceChildren(new Option('Choose a category…',''));
           for (const item of result.categories) category.add(new Option(item.name+' ('+(item.path || '#'+item.id)+')',String(item.id)));
-          category.disabled = !result.categories.length;
+          if (selected) {
+            if (![...category.options].some(option=>option.value === selected.value)) category.add(selected);
+            category.value = selected.value;
+          }
+          category.disabled = !selected && !result.categories.length;
           status.textContent = result.more ? 'Showing the first 50 matches. Refine your search for more.' :
-            category.disabled ? 'No matching categories in this store view.' : 'Choose an example category.';
+            !result.categories.length ? 'No matching categories in this store view.' : 'Choose an example category.';
           return;
         }
         for (const [key,label] of Object.entries({name:'Category name',description:'Description',meta_title:'SEO title',meta_description:'Meta description'})) {
@@ -186,7 +194,7 @@ define([], function () {
       doc.addEventListener('submit',event=>event.preventDefault(),true);
     }
     choice.addEventListener('click',()=>request(false),{once:true});
-    form.addEventListener('submit',event=>{event.preventDefault(); request(false);});
+    form.addEventListener('submit',event=>{event.preventDefault(); request(false,true);});
     store.addEventListener('change',()=>request(false));
     category.addEventListener('change',()=>request(true));
   };
