@@ -935,11 +935,17 @@ function setupExampleFrame(form, frame, status, resize, onReady) {
   retry.hidden = true;
   status.after(retry);
   let timer;
+  let documentWatch;
+  let previousDocument;
+  let boundDocument;
   let requested = null;
   let ready = false;
 
   function open(source, emptyMessage = '') {
     clearTimeout(timer);
+    clearInterval(documentWatch);
+    previousDocument = frame.contentDocument;
+    boundDocument = null;
     ready = false;
     requested = null;
     retry.hidden = true;
@@ -961,19 +967,28 @@ function setupExampleFrame(form, frame, status, resize, onReady) {
     resize();
     status.textContent = 'Loading the selected page…';
     timer = setTimeout(() => {
+      clearInterval(documentWatch);
       retry.hidden = false;
       status.textContent = 'The example is taking longer to load. You can continue mapping from the field list.';
     },15000);
     frame.src = requested.href;
+    // The frame load event waits for images. Bind as soon as the new document is parsed.
+    documentWatch = setInterval(() => {
+      const doc = frame.contentDocument;
+      if (doc && doc !== previousDocument && doc.readyState !== 'loading' && /^https?:/i.test(doc.URL)) {
+        finish(doc);
+      }
+    }, 60);
   }
   retry.addEventListener('click',() => open(requested));
-  frame.addEventListener('load',() => {
+  function finish(doc) {
     if (frame.hidden || !requested) return;
-    const doc = frame.contentDocument;
-    if (doc?.URL === 'about:blank') return;
+    if (doc && (doc === previousDocument || doc.URL === 'about:blank')) return;
+    clearInterval(documentWatch);
     clearTimeout(timer);
     const httpStatus = doc?.defaultView?.performance.getEntriesByType('navigation')[0]?.responseStatus;
     if (!doc?.body || !/^https?:/i.test(doc.URL) || httpStatus >= 400) {
+      ready = false;
       frame.hidden = true;
       resize();
       retry.hidden = false;
@@ -982,11 +997,17 @@ function setupExampleFrame(form, frame, status, resize, onReady) {
         : 'The example could not be displayed here. Open it separately or continue mapping from the field list.';
       return;
     }
+    if (boundDocument === doc) {
+      resize();
+      return;
+    }
+    boundDocument = doc;
     ready = true;
     retry.hidden = true;
     resize();
     onReady(doc);
-  });
+  }
+  frame.addEventListener('load',() => finish(frame.contentDocument));
   return {open, isReady:() => ready};
 }
 
