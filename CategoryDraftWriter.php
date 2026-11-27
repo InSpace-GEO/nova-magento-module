@@ -242,6 +242,16 @@ final class CategoryDraftWriter
                     $record += $translation;
                     $id = $translation['category_id'];
                 } else {
+                    if (count($this->stores->getStores()) > 1) {
+                        foreach ($fields as $handle) {
+                            if (!$this->resource->getAttribute($handle)->isScopeStore()) {
+                                throw new RuntimeException('The category field '.$handle.' cannot be isolated in the destination store view.');
+                            }
+                            // Magento requires a global name even for a disabled category.
+                            $category->setData($handle,$handle === 'name' ? 'NOVA category '.$delivery['url_id'] : '');
+                        }
+                        $record['store_scoped_content'] = true;
+                    }
                     DraftWriter::pinOriginal($file,$record,$group,$owner,$delivery,'category');
                     DraftWriter::record($file,$record);
                     $this->resource->save($category);
@@ -290,10 +300,14 @@ final class CategoryDraftWriter
                 }
             }
             DraftWriter::pinOriginal($file,$record,$group,$owner,$delivery,'category');
-            if ($custom && !$translation && empty($record['complete'])) {
+            $creationValues = $custom;
+            if (!empty($record['store_scoped_content'])) {
+                foreach ($fields as $handle) { $creationValues[$handle] = $values[$handle] ?? ''; }
+            }
+            if ($creationValues && !$translation && empty($record['complete'])) {
                 $this->overrides->clearAttributesValues(CategoryInterface::class,$saved);
                 $write = [];
-                foreach ($custom as $code=>$value) {
+                foreach ($creationValues as $code=>$value) {
                     if ((string)$saved->getData($code) === $value) { continue; }
                     if ($this->overrides->containsValue(CategoryInterface::class,$saved,$code,$store)) {
                         throw new RuntimeException('The category attribute '.$code.' changed during draft creation.');

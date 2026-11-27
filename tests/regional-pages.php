@@ -112,6 +112,13 @@ try {
     $categoryId = $write($en,$enPlan);
     $categoryResource = $services->get(\Magento\Catalog\Model\ResourceModel\Category::class);
     $readCategory = static fn ($field,$view) => $categoryResource->getAttributeRawValue($categoryId,$field,$view);
+    foreach ([0,$regionalId] as $otherStore) {
+        foreach (['name','description','meta_title'] as $field) {
+            if ($readCategory($field,$otherStore) === $enPlan['values'][$field]) {
+                throw new RuntimeException('Creating the original category exposed its '.$field.' in another store.');
+            }
+        }
+    }
     $factory = $services->get(\Magento\Catalog\Model\CategoryFactory::class);
     $source = $catalog->get($categoryId,0);
     $child = $factory->create()->setStoreId(0)->setParentId($categoryId)->setPath($source->getPath().'/')
