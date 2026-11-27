@@ -13,7 +13,9 @@
 .nova-choice strong,.nova-choice span {display:block;}
 .nova-choice strong {font-size:20px;margin-bottom:6px;}
 .nova-choice span {font-size:14px;}
-.nova-publishing-app[data-step="2"] .nova-controls label:not(:first-of-type):not([data-preview-store]),
+.nova-publishing-app[data-step="2"] .nova-controls label:not(:first-of-type):not([data-preview-store]):not([data-store-scope]),
+.nova-publishing-app[data-step="3"] [data-store-scope],
+.nova-publishing-app [data-store-scope][hidden],
 .nova-publishing-app[data-step="3"] [data-preview-store],
 .nova-publishing-app [data-preview-store][hidden],
 .nova-publishing-app[data-step="2"] details,

@@ -66,6 +66,8 @@
         <option value="<?= (int)$id ?>" data-base="<?= $escaper->escapeUrl($view['base']) ?>" data-code="<?= $escaper->escapeHtmlAttr($view['code']) ?>" data-default="<?= (int)$view['default'] ?>"><?= $escaper->escapeHtml($view['name']) ?></option>
       <?php endforeach ?>
     </select></label>
+    <label data-store-scope hidden><input type="checkbox" data-scope-selected> Use this layout only for the selected store view</label>
+    <input type="hidden" name="layout_store_id" value="">
     <label>Destination field<select name="field">
       <option value="content_heading">Content heading</option>
       <option value="title">Page title</option>

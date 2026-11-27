@@ -34,8 +34,11 @@ class Rule extends Action implements HttpPostActionInterface
         if (!$page->isActive() || !is_string($field) || !isset($available[$field])) {
             return $response->setHttpResponseCode(422)->setData(['error' => 'Select an active page and a supported field.']);
         }
-        $stores = array_map('intval', (array)$page->getStoreId());
-        sort($stores);
+        try {
+            $stores = $this->writer->pageStores($page,$input['layout_store_id'] ?? null);
+        } catch (\InvalidArgumentException $error) {
+            return $response->setHttpResponseCode(422)->setData(['error'=>$error->getMessage()]);
+        }
         $directory = $this->directories->getPath(DirectoryList::VAR_DIR).'/nova-private';
         $key = (string)$this->config->get('crypt/key');
         $scope = [$stores, (int)$page->getId()];
@@ -46,7 +49,8 @@ class Rule extends Action implements HttpPostActionInterface
             catch (\Magento\Framework\Exception\NoSuchEntityException) { return null; }
         };
         try {
-            $route = $this->writer->pageRoute($page);
+            $selectedStore = ($input['layout_store_id'] ?? '') === '' ? null : $stores[0];
+            $route = $this->writer->pageRoute($page,$selectedStore);
             if (($input['operation'] ?? '') === 'sync') {
                 if (!$this->_authorization->isAllowed('Magento_Config::config')) { return $response->setHttpResponseCode(403)->setData(['error'=>'Configuration access is required.']); }
                 $projection = \InSpace\Nova\Connection::layout($directory,$key,$scope,$field,

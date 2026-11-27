@@ -278,7 +278,7 @@ function setupRules(form) {
   const seo = form.querySelector('[data-seo-fields]');
   const edits = new Map();
   let owner = '';
-  const scope = () => JSON.stringify([owner,type.value,form.elements.store_id?.value,entry.value]);
+  const scope = () => JSON.stringify([owner,type.value,form.elements.store_id?.value || form.elements.layout_store_id?.value,entry.value]);
   let model;
   let active;
   let ticket = 0;
@@ -1091,13 +1091,21 @@ function setup(form) {
   const storeLabel = form.querySelector('[data-preview-store]');
   const store = storeLabel.querySelector('select');
   const allStores = [...store.options];
+  const scopeChoice = form.querySelector('[data-scope-selected]');
+  const scopeLabel = form.querySelector('[data-store-scope]');
+  function updateScope() {
+    form.elements.layout_store_id.value = !scopeLabel.hidden && scopeChoice.checked ? store.value : '';
+  }
+  scopeChoice.addEventListener('change',updateScope);
   function updateStoreList() {
     const assigned = (entry.selectedOptions[0]?.dataset.stores || '').split(',');
     const views = allStores.filter(option => assigned.includes('0') || assigned.includes(option.value));
     const current = views.find(option => option.value === store.value) || views.find(option => option.dataset.default === '1') || views[0];
     store.replaceChildren(...views);
     if (current) store.value = current.value;
-    storeLabel.hidden = views.length < 2;
+    scopeLabel.hidden = allStores.length < 2 || !current || (!assigned.includes('0') && assigned.length < 2);
+    storeLabel.hidden = views.length < 2 && scopeLabel.hidden;
+    updateScope();
     load();
   }
   function load() {
@@ -1113,7 +1121,7 @@ function setup(form) {
   }
 
   entry.addEventListener('change', updateStoreList);
-  store.addEventListener('change',load);
+  store.addEventListener('change',() => { updateScope(); load(); });
   field.addEventListener('change', selectTarget);
   function bindPreview(doc) {
     preparePreviewContent(doc);

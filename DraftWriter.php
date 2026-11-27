@@ -50,26 +50,53 @@ final class DraftWriter
         private \Magento\Framework\App\Route\ConfigInterface $routes
     ) {}
 
+    public function pageStores(\Magento\Cms\Api\Data\PageInterface $page, mixed $selected): array
+    {
+        $assigned = array_map('intval',(array)$page->getStoreId());
+        sort($assigned);
+        if ($selected === null || $selected === '') { return $assigned; }
+        $id = filter_var($selected,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        $store = $this->stores->getStores()[$id] ?? null;
+        if (!$id || !$store || !$store->isActive() || (!in_array(0,$assigned,true) && !in_array($id,$assigned,true))) {
+            throw new \InvalidArgumentException('Choose an active store view assigned to this CMS page.');
+        }
+        if ((int)$this->factory->create()->checkIdentifier($page->getIdentifier(),$id) !== (int)$page->getId()) {
+            throw new \InvalidArgumentException('This store view serves a different CMS page at the example URL.');
+        }
+        return [$id];
+    }
+
     /** The editor can offer the parent path of an active CMS page on one identifiable storefront. */
-    public function pageRoute(\Magento\Cms\Api\Data\PageInterface $page): ?array
+    public function pageRoute(\Magento\Cms\Api\Data\PageInterface $page, ?int $storeId = null): ?array
     {
         $identifier = (string)$page->getIdentifier();
         if (!preg_match('~^([a-z0-9_-]+(?:/[a-z0-9_-]+)*)/[a-z0-9_-]+$~D',$identifier,$match)
             || $this->routes->getRouteByFrontName(explode('/',$identifier,2)[0],'frontend')) { return null; }
-        $assigned = array_map('intval',(array)$page->getStoreId());
+        $assigned = $this->pageStores($page,$storeId);
         $views = array_filter($this->stores->getStores(),static fn ($store)=>$store->isActive() &&
             (in_array(0,$assigned,true) || in_array((int)$store->getId(),$assigned,true)));
         if (count($views) !== 1) { return null; }
         $store = reset($views);
         if ($this->hasForeignRewrite((int)$store->getId(),$identifier,(string)$page->getId())) { return null; }
-        return self::storefrontPrefix($store,$match[1]);
+        $route = self::storefrontPrefix($store,$match[1]);
+        if ($storeId !== null && $route) {
+            // Posting-service routes by path. Store-code query parameters do not distinguish template routes.
+            foreach ($this->stores->getStores() as $other) {
+                if (!$other->isActive() || (int)$other->getId() === $storeId) { continue; }
+                foreach ([false,true] as $secure) {
+                    $path = parse_url($other->getBaseUrl('link',$secure),PHP_URL_PATH) ?? '/';
+                    if ($path === $route['installation_path']) { return null; }
+                }
+            }
+        }
+        return $route;
     }
 
     public static function storefrontPrefix($store,string $parentPath): ?array
     {
         $base = parse_url($store->getBaseUrl('link',false),PHP_URL_PATH) ?? '/';
         $secure = parse_url($store->getBaseUrl('link',true),PHP_URL_PATH) ?? '/';
-        if ($base !== $secure || !preg_match('~^/(?:[A-Za-z0-9_-]+/)*(?:index\.php/)?$~D',$base)) { return null; }
+        if ($base !== $secure || !preg_match('~^/(?:[A-Za-z0-9_-]+/)*(?:index\.php/(?:[A-Za-z0-9_-]+/)?)?$~D',$base)) { return null; }
         $prefix = $base.$parentPath.'/';
         return strlen($prefix) <= 512 ? ['path_prefix'=>$prefix,'installation_path'=>$base] : null;
     }
