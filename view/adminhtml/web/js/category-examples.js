@@ -129,17 +129,19 @@ define([], function () {
         const markup = doc.createElement('template');
         markup.innerHTML = values.description || '';
         const description = markup.content.textContent;
+        const productListing = '#product-list, .products-grid, .products-list, .product-item';
         for (const [handle,selector,expected] of [
           ['name','h1 .base, h1:not(:has(.base))',values.name],
           ['description','.category-description',description]
         ]) {
           if (!expected || !normalize(expected)) continue;
-          const matches = [...main.querySelectorAll(selector)].filter(node=>normalize(node.textContent) === normalize(expected));
+          const matches = [...main.querySelectorAll(selector)].filter(node=>!node.closest(productListing) && normalize(node.textContent) === normalize(expected));
           if (matches.length !== 1) continue;
           const node = matches[0];
           targets.set(handle,node);
         }
-        const containers = main.querySelectorAll('.category-description');
+        const containers = [...main.querySelectorAll('.category-description')].filter(node=>!node.closest(productListing));
+        const descriptionRegion = targets.get('description') || (containers.length === 1 ? containers[0] : null);
         const attributes = new Map();
         for (const [handle,item] of Object.entries(contentFields)) {
           if (!item.code || !item.text?.trim()) continue;
@@ -149,17 +151,17 @@ define([], function () {
         if (attributes.size) {
           const matches = new Map();
           for (const node of main.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,div,li,dt,dd')) {
-            if (node.childElementCount) continue;
+            if (node.childElementCount || node.closest(productListing)) continue;
             const handle = attributes.get(normalize(node.textContent));
             if (handle) matches.set(handle,matches.has(handle) ? null : node);
           }
           for (const [handle,node] of matches) if (node) targets.set(handle,node);
         }
-        if (containers.length === 1) {
+        if (descriptionRegion) {
           const index = new Map();
           for (const handle of Object.keys(contentFields)) {
             if (contentFields[handle].code) continue;
-            const matches = contentMatches(containers[0],'',contentFields,handle,index);
+            const matches = contentMatches(descriptionRegion,'',contentFields,handle,index);
             if (matches.length === 1) targets.set(handle,matches[0]);
           }
         }
