@@ -154,6 +154,9 @@ try {
             $nativeId = ($worker || $report)
                 ? \InSpace\Nova\Connection::deliverDraft($directory,$key,$base,$site,$bytes,$actorId,$headers['x-nova-attempt-id'][0],$headers['etag'][0],$services->get(\InSpace\Nova\DraftWriter::class),$ready,$publication)
                 : \InSpace\Nova\Connection::createDraft($directory,$key,$base,$site,$snapshot,$actorId,$services->get(\InSpace\Nova\DraftWriter::class));
+            if (\InSpace\Nova\DraftWriter::originalGroup($snapshot) !== null) {
+                $result['original_family'] = \InSpace\Nova\WaitingForOriginal::key($snapshot['url_family']);
+            }
             $public = ($publication['cms_status'] ?? null) === 'enabled';
             $result[$public ? 'page_id' : 'draft_id'] = $nativeId;
             if ($worker || $report) {
