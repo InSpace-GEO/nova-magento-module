@@ -40,6 +40,7 @@ class CategoryRule extends Action implements HttpPostActionInterface
             $nodes = \InSpace\Nova\ContentFields::discover($example['values']['description']);
             $available += array_fill_keys(array_keys($nodes),true);
             $available['name'] = false;
+            if ($input['operation'] === 'read' && is_string($field) && !isset($available[$field])) { $field = 'name'; }
             if (!is_string($field) || !isset($available[$field])) { throw new \InvalidArgumentException('Select a category field.'); }
             $scope = ['catalog_category',$store,$example['page_layout'],$example['display_mode'],$example['landing_block_id'],$id];
             $directory = $this->directories->getPath(DirectoryList::VAR_DIR).'/nova-private';
@@ -68,7 +69,8 @@ class CategoryRule extends Action implements HttpPostActionInterface
                 return $response->setData(Connection::syncLayout($directory,$key,$scope,$projection));
             }
             $result = Connection::layout($directory,$key,$scope,$field,$input,$available,$labels,$parent,$lookupParent);
-            return $response->setData($result + ['pagePrefix'=>$route['path_prefix'] ?? null]);
+            foreach (array_keys($nodes) as $handle) { $nodes[$handle]['templateLabel'] = $labels[$handle]; }
+            return $response->setData($result + ['contentFields'=>$nodes,'pagePrefix'=>$route['path_prefix'] ?? null]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error'=>$error->getMessage()]);
         }

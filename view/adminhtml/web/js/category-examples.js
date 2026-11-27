@@ -38,6 +38,27 @@ define([], function () {
     form.addEventListener('nova-rules-open',highlight);
     form.addEventListener('nova-design-open',highlight);
 
+    function updateOptions(inventory,labels = {}) {
+      const selected = field.value;
+      for (const option of [...field.options]) if (option.dataset.categoryElement) option.remove();
+      contentFields = inventory;
+      for (const [handle,item] of Object.entries(inventory)) {
+        const option = new Option((item.templateLabel || labels[handle])+' - '+(item.href || item.text),handle);
+        option.dataset.categoryElement = 'true';
+        field.add(option);
+      }
+      if (Object.hasOwn(inventory,selected)) field.value = selected;
+    }
+    form.addEventListener('nova-content-fields',event=>{
+      if (!event.detail) return;
+      updateOptions(event.detail);
+      fieldChoices.show([]);
+      if (preview.isReady()) {
+        refreshTargets(frame.contentDocument);
+        highlight();
+      }
+    });
+
     async function request(detail) {
       const current = ++generation;
       const next = form.querySelector('[data-next]');
@@ -47,8 +68,7 @@ define([], function () {
       states = {};
       targets.clear();
       fieldChoices.show([]);
-      contentFields = {};
-      for (const option of Array.from(field.options)) if (option.dataset.categoryElement) option.remove();
+      updateOptions({});
       fields.replaceChildren();
       preview.open(null);
       if (!detail) {
@@ -80,12 +100,7 @@ define([], function () {
           value.textContent = result.values[key] || 'Empty';
           fields.append(term,value);
         }
-        contentFields = result.contentFields || {};
-        for (const [handle,item] of Object.entries(contentFields)) {
-          const option = new Option(result.labels[handle]+' - '+(item.href || item.text),handle);
-          option.dataset.categoryElement = 'true';
-          field.add(option);
-        }
+        updateOptions(result.contentFields || {},result.labels);
         values = result.values;
         next.disabled = false;
         status.textContent = result.landing_block_id ? 'This category also displays a shared CMS block.' : '';
@@ -98,9 +113,7 @@ define([], function () {
         preview.open(url);
       } catch (error) { if (current === generation) status.textContent = error.message; }
     }
-    function bindPreview(doc) {
-      previewStatus.textContent = '';
-      preparePreviewContent(doc);
+    function refreshTargets(doc) {
       const normalize = text => text.replace(/\s+/g,' ').trim();
       targets = new Map();
       const main = doc.querySelector('main, [role="main"]');
@@ -126,6 +139,14 @@ define([], function () {
             if (matches.length === 1) targets.set(handle,matches[0]);
           }
         }
+      }
+      return main;
+    }
+    function bindPreview(doc) {
+      previewStatus.textContent = '';
+      preparePreviewContent(doc);
+      const main = refreshTargets(doc);
+      if (main) {
         main.addEventListener('click',event=>{
           if (shell.dataset.step !== '3') return;
           const handles = [];
