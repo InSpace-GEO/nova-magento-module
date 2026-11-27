@@ -366,7 +366,27 @@ final class CategoryDraftWriter
                 $record['requested_publish'] = $requested;
                 unset($record['pending']);
             }
-            foreach ($record['verified'] ?? (array_intersect_key($values,array_flip($fields)) + $custom) as $handle=>$expected) {
+            $expectedFields = $record['verified'] ?? (array_intersect_key($values,array_flip($fields)) + $custom);
+            $suppliedRegions = array_intersect_key($regions,$plan['values']);
+            if (!empty($record['complete']) && !isset($record['verified'])) {
+                // Captured defaults and creation omissions were verified before the first completion.
+                $supplied = $plan['values'] + $customUpdates;
+                if ($suppliedRegions) { $supplied['description'] = true; }
+                $expectedFields = array_intersect_key($expectedFields,$supplied);
+            }
+            $samples = array_intersect_key($record['samples'] ?? [],$suppliedRegions);
+            if (!empty($record['complete']) && empty($updating) && $suppliedRegions &&
+                count($samples) === count($suppliedRegions) && !in_array(null,$samples,true)) {
+                $targets = array_intersect_key($record['targets'] ?? [],$suppliedRegions);
+                $actual = ContentFields::samples((string)$saved->getDescription(),$targets);
+                foreach (array_keys($suppliedRegions) as $handle) {
+                    if (!isset($actual[$handle]) || $actual[$handle] !== $samples[$handle]) {
+                        throw new RuntimeException('The mapped category element changed and needs review.');
+                    }
+                }
+                unset($expectedFields['description']);
+            }
+            foreach ($expectedFields as $handle=>$expected) {
                 if ((string)$saved->getData($handle) !== (string)$expected) {
                     throw new RuntimeException('Could not verify category field '.$handle.'.');
                 }

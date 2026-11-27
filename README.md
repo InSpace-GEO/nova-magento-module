@@ -16,6 +16,8 @@ Open **NOVA connection** in the mapping editor to save the service origin, websi
 
 With saved credentials, run the delivery inspector with `--plan` to resolve each configured snapshot against its exact synchronized revision. It reports native destination field names and creation omissions. Missing optional values preserve existing content.
 
+On a new catalog category, an optional mapped text attribute inherits the example value when the delivery leaves it out. An explicit creation omission leaves it blank. After the first completed write, editors can change either field and retry the delivery. NOVA checks supplied values and individually identifiable description elements while retaining unrelated edits. If the original write recorded no individual value for a supplied element, NOVA checks the complete stored description on retry.
+
 ## Guided layout editor
 
 Definition lists expose each term and description as a separate destination. Omitting one clears its text and keeps the term and description paired. Try **Begrippen bij het behangen** in the local storefront.

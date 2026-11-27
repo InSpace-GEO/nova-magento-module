@@ -206,6 +206,9 @@ try {
     $resource->load($edited,$categoryId);
     $edited->setDescription($stored.'<aside>Van de redactie</aside>');
     $resource->save($edited);
+    if ($writer->create($directory,$delivery,$plan,(string)$actor->getId(),true,true) !== $categoryId) {
+        throw new RuntimeException('An independent description edit prevented a completed delivery replay.');
+    }
     $plan['values'][$heading] = 'Zomercollectie';
     $plan['values'][$advice] = 'Vergelijk beide stalen in de avond.';
     $next['url'] = $delivery['url'];
@@ -215,6 +218,16 @@ try {
         $resource->getAttributeRawValue($categoryId,'nova_demo_design_advice',$id) !== $plan['values'][$advice]) {
         throw new RuntimeException('Category element update changed surrounding editorial markup.');
     }
+    $resource->load($edited,$categoryId);
+    $edited->setDescription($expected.'<aside>Tweede redactionele wijziging</aside>');
+    $resource->save($edited);
+    if ($writer->create($directory,$next,$plan,(string)$actor->getId(),true,true,true) !== $categoryId) {
+        throw new RuntimeException('Could not recognize the completed update after a sibling edit.');
+    }
+    $edited->setDescription(str_replace('Zomercollectie','Redactionele titel',$edited->getDescription()));
+    $resource->save($edited);
+    try { $writer->create($directory,$next,$plan,(string)$actor->getId(),true,true,true); throw new LogicException('Accepted a changed mapped heading on replay.'); }
+    catch (RuntimeException $error) { if (!str_contains($error->getMessage(),'mapped category element changed')) { throw $error; } }
     echo "Formatted category heading, link URL, omitted paragraph and independent editorial changes passed.\n";
 } finally { $repository->delete($repository->get($categoryId,0)); }
 
@@ -225,6 +238,26 @@ try {
     if ((string)$repository->get($blankId,$id)->getData('nova_demo_design_advice') !== ''
         || $writer->create($directory,$blankDelivery,$blankPlan,(string)$actor->getId()) !== $blankId) {
         throw new RuntimeException('Omitting the custom category field failed or replay created a second category.');
+    }
+    $editorCopy = $services->get(\Magento\Catalog\Model\CategoryFactory::class)->create()->setStoreId($id);
+    $resource->load($editorCopy,$blankId);
+    if ($editorCopy->getData('nova_demo_share_summary') !== $design['attributes'][$social]['text']) {
+        throw new RuntimeException('A missing optional delivery value did not inherit its example on creation.');
+    }
+    $editorCopy->setData('nova_demo_design_advice','Advies van de winkel.');
+    $editorCopy->setData('nova_demo_share_summary','Beschrijving van de redactie.');
+    $editorCopy->setMetaDescription('SEO van de redactie.');
+    $resource->save($editorCopy);
+    foreach ([$blankDelivery,['version_number'=>2,'content_item_version_id'=>'102','id'=>'00000000-0000-4000-8000-000000000102']+$blankDelivery] as $attempt) {
+        if ($writer->create($directory,$attempt,$blankPlan,(string)$actor->getId()) !== $blankId) {
+            throw new RuntimeException('A retry or newer delivery replaced the edited draft.');
+        }
+        $resource->load($editorCopy,$blankId);
+        if ($editorCopy->getData('nova_demo_design_advice') !== 'Advies van de winkel.' ||
+            $editorCopy->getData('nova_demo_share_summary') !== 'Beschrijving van de redactie.' ||
+            $editorCopy->getMetaDescription() !== 'SEO van de redactie.') {
+            throw new RuntimeException('Reprocessing changed an omitted or unsupplied custom attribute.');
+        }
     }
     $stalePlan = $blankPlan;
     $stalePlan['example']['attributes'] = ['attribute:varchar:0:nova_demo_design_advice'=>$design['attributes'][$advice]];
