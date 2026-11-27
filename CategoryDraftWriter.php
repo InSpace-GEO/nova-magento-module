@@ -159,6 +159,23 @@ final class CategoryDraftWriter
         $values = $design['values'] ?? [];
         $html = $values['description'] ?? '';
         $changes = $plan['values'] + array_fill_keys($plan['omit_on_create'],null);
+        $custom = [];
+        $customUpdates = [];
+        if (!empty($design['attributes'])) {
+            $native = CategoryAttributes::fields($category,$store);
+            foreach ($design['attributes'] as $handle=>$captured) {
+                if (!isset($native[$handle])) { throw new RuntimeException('A synchronized category attribute changed. Review the layout.'); }
+                $code = $native[$handle]['code'];
+                $value = array_key_exists($handle,$changes) ? ($changes[$handle] ?? '') : $captured['text'];
+                if (!is_string($value) || str_contains($value,'{{') || strip_tags($value) !== $value ||
+                    (str_starts_with($handle,'attribute:varchar:') ? mb_strlen($value) > 255 : strlen($value) > 65535)) {
+                    throw new RuntimeException('Choose plain text within the native length limit for '.$code.'.');
+                }
+                $custom[$code] = $value;
+                if (array_key_exists($handle,$plan['values'])) { $customUpdates[$code] = $value; }
+                unset($changes[$handle]);
+            }
+        }
         $regions = array_diff_key($changes,array_flip($fields));
         if ($regions) {
             if (array_key_exists('description',$changes) || array_diff_key($regions,ContentFields::discover($html))) {
@@ -239,7 +256,7 @@ final class CategoryDraftWriter
             if ($translation && empty($record['localized'])) {
                 $after = [];
                 foreach ([...$fields,'url_key','page_layout','display_mode','landing_page'] as $field) { $after[$field] = (string)$category->getData($field); }
-                $this->localize($file,$record,$saved,$after,$store);
+                $this->localize($file,$record,$saved,$after+$custom,$store);
             }
             if ((int)$saved->getParentId() !== $parentId
                 || $this->paths->getUrlPathWithSuffix($saved,$store) !== $identifier
@@ -273,8 +290,24 @@ final class CategoryDraftWriter
                 }
             }
             DraftWriter::pinOriginal($file,$record,$group,$owner,$delivery,'category');
+            if ($custom && !$translation && empty($record['complete'])) {
+                $this->overrides->clearAttributesValues(CategoryInterface::class,$saved);
+                $write = [];
+                foreach ($custom as $code=>$value) {
+                    if ((string)$saved->getData($code) === $value) { continue; }
+                    if ($this->overrides->containsValue(CategoryInterface::class,$saved,$code,$store)) {
+                        throw new RuntimeException('The category attribute '.$code.' changed during draft creation.');
+                    }
+                    $write[$code] = $value;
+                }
+                if ($write) {
+                    $saved->addData($write);
+                    $this->resource->save($saved);
+                    $this->resource->load($saved,$id);
+                }
+            }
             if (!empty($updating)) {
-                $after = array_intersect_key($values,$plan['values']);
+                $after = array_intersect_key($values,$plan['values']) + $customUpdates;
                 $edits = array_intersect_key($regions,$plan['values']);
                 if ($edits) {
                     if (isset($record['pending'])) {
@@ -333,7 +366,7 @@ final class CategoryDraftWriter
                 $record['requested_publish'] = $requested;
                 unset($record['pending']);
             }
-            foreach ($record['verified'] ?? array_intersect_key($values,array_flip($fields)) as $handle=>$expected) {
+            foreach ($record['verified'] ?? (array_intersect_key($values,array_flip($fields)) + $custom) as $handle=>$expected) {
                 if ((string)$saved->getData($handle) !== (string)$expected) {
                     throw new RuntimeException('Could not verify category field '.$handle.'.');
                 }

@@ -12,6 +12,17 @@ function check(bool $condition, string $message): void {
     if (!$condition) { throw new RuntimeException($message); }
 }
 try {
+    $handle = 'attribute:varchar:137:nova_demo_design_advice';
+    $attrScope = ['catalog_category',1,'','PRODUCTS',null,22];
+    $rules = ['operation'=>'saveLayout','contentType'=>'category','revision'=>'0',
+        'changes'=>json_encode(['description'=>['purpose'=>'top_content'],$handle=>['purpose'=>'bottom_content']])];
+    $available = ['description'=>true,$handle=>true];
+    LayoutRules::handle($dir,$attrScope,$handle,$rules,$available);
+    $projected = LayoutRules::handle($dir,$attrScope,$handle,['operation'=>'project','name'=>'Example']+$rules,$available,false,[$handle=>'Kleuradvies']);
+    $field = $projected['template']['definition']['fields'][0];
+    check($field['label'] === 'Kleuradvies' && $field['constraints']['max_length'] === 255 &&
+        $projected['targets'][$field['id']] === $handle && $projected['template']['mapping']['source_hints'][0]['source_fields'] === ['bottom_content'],
+        'A custom attribute must synchronize alongside the complete description with native width and an independent source.');
     $imageField = 'link_url_'.hash('sha256','image-link');
     $imageScope = ['en','image-example'];
     $imageRule = LayoutRules::handle($dir, $imageScope, $imageField, ['purpose'=>'image_url'] + $save, [$imageField=>true]);

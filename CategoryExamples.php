@@ -53,12 +53,18 @@ class CategoryExamples
         foreach (['name','description','meta_title','meta_description'] as $field) {
             $values[$field] = (string)$category->getData($field);
         }
+        $attributes = CategoryAttributes::fields($category,$storeId);
+        if ($attributes) {
+            $full = $this->categories->get($categoryId,$storeId);
+            foreach ($attributes as &$attribute) { $attribute['text'] = (string)$full->getData($attribute['code']); }
+            unset($attribute);
+        }
         return [
             'id'=>$categoryId,'store_id'=>$storeId,'parent_id'=>(int)$category->getParentId(),'values'=>$values,
             'request_path'=>(string)$category->getRequestPath(),
             'display_mode'=>(string)$category->getDisplayMode(),'page_layout'=>(string)$category->getPageLayout(),
             'landing_block_id'=>(int)$category->getLandingPage() ?: null,
-        ];
+        ] + ($attributes ? ['attributes'=>$attributes] : []);
     }
 
     public function siblingRoute(array $example): ?array

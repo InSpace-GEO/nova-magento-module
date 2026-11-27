@@ -1,0 +1,4 @@
+<?php $advice = $block->getCurrentCategory()->getData('nova_demo_design_advice'); ?>
+<?php if ($advice): ?>
+    <p><?= $escaper->escapeHtml($advice) ?></p>
+<?php endif ?>

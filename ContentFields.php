@@ -11,7 +11,7 @@ final class ContentFields
 
     public static function maxLength(string $handle): ?int
     {
-        return in_array($handle,['title','content_heading','meta_title','name'],true) ? 255 : null;
+        return str_starts_with($handle,'attribute:varchar:') || in_array($handle,['title','content_heading','meta_title','name'],true) ? 255 : null;
     }
 
     private static function nodes(string $html): array

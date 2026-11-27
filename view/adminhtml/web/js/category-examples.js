@@ -43,7 +43,7 @@ define([], function () {
       for (const option of [...field.options]) if (option.dataset.categoryElement) option.remove();
       contentFields = inventory;
       for (const [handle,item] of Object.entries(inventory)) {
-        const option = new Option((item.templateLabel || labels[handle])+' - '+(item.href || item.text),handle);
+        const option = new Option(item.code ? item.label : (item.templateLabel || labels[handle])+' - '+(item.href || item.text),handle);
         option.dataset.categoryElement = 'true';
         field.add(option);
       }
@@ -100,7 +100,7 @@ define([], function () {
           value.textContent = result.values[key] || 'Empty';
           fields.append(term,value);
         }
-        updateOptions(result.contentFields || {},result.labels);
+        updateOptions({...result.attributes,...result.contentFields},result.labels);
         values = result.values;
         next.disabled = false;
         status.textContent = result.landing_block_id ? 'This category also displays a shared CMS block.' : '';
@@ -132,9 +132,25 @@ define([], function () {
           targets.set(handle,node);
         }
         const containers = main.querySelectorAll('.category-description');
+        const attributes = new Map();
+        for (const [handle,item] of Object.entries(contentFields)) {
+          if (!item.code || !item.text?.trim()) continue;
+          const value = normalize(item.text);
+          attributes.set(value,attributes.has(value) ? null : handle);
+        }
+        if (attributes.size) {
+          const matches = new Map();
+          for (const node of main.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,div,li,dt,dd')) {
+            if (node.childElementCount) continue;
+            const handle = attributes.get(normalize(node.textContent));
+            if (handle) matches.set(handle,matches.has(handle) ? null : node);
+          }
+          for (const [handle,node] of matches) if (node) targets.set(handle,node);
+        }
         if (containers.length === 1) {
           const index = new Map();
           for (const handle of Object.keys(contentFields)) {
+            if (contentFields[handle].code) continue;
             const matches = contentMatches(containers[0],'',contentFields,handle,index);
             if (matches.length === 1) targets.set(handle,matches[0]);
           }

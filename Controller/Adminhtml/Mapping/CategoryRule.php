@@ -39,6 +39,8 @@ class CategoryRule extends Action implements HttpPostActionInterface
             $available = array_fill_keys(array_keys($example['values']),true);
             $nodes = \InSpace\Nova\ContentFields::discover($example['values']['description']);
             $available += array_fill_keys(array_keys($nodes),true);
+            $attributes = $example['attributes'] ?? [];
+            $available += array_fill_keys(array_keys($attributes),true);
             $available['name'] = false;
             if ($input['operation'] === 'read' && is_string($field) && !isset($available[$field])) { $field = 'name'; }
             if (!is_string($field) || !isset($available[$field])) { throw new \InvalidArgumentException('Select a category field.'); }
@@ -47,6 +49,7 @@ class CategoryRule extends Action implements HttpPostActionInterface
             $key = (string)$this->config->get('crypt/key');
             $labels = ['name'=>'Category name','description'=>'Description','meta_title'=>'SEO title','meta_description'=>'Meta description'] + \InSpace\Nova\ContentFields::templateLabels($nodes);
             $parent = (string)$example['parent_id'];
+            foreach ($attributes as $handle=>$attribute) { $labels[$handle] = $attribute['label']; }
             $lookupParent = function (int $sourceId) use ($store): ?string {
                 try { return (string)$this->examples->describe($store,$sourceId)['parent_id']; }
                 catch (\InvalidArgumentException $error) { return null; }
@@ -65,12 +68,17 @@ class CategoryRule extends Action implements HttpPostActionInterface
                     }
                     $projection['route'] = $route;
                 }
+                if ($attributes) {
+                    $selected = array_flip(array_merge($projection['targets'],$projection['omissions']));
+                    $example['attributes'] = array_intersect_key($attributes,$selected);
+                    if (!$example['attributes']) { unset($example['attributes']); }
+                }
                 $projection['example'] = $example;
                 return $response->setData(Connection::syncLayout($directory,$key,$scope,$projection));
             }
             $result = Connection::layout($directory,$key,$scope,$field,$input,$available,$labels,$parent,$lookupParent);
             foreach (array_keys($nodes) as $handle) { $nodes[$handle]['templateLabel'] = $labels[$handle]; }
-            return $response->setData($result + ['contentFields'=>$nodes,'pagePrefix'=>$route['path_prefix'] ?? null]);
+            return $response->setData($result + ['contentFields'=>$attributes + $nodes,'pagePrefix'=>$route['path_prefix'] ?? null]);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return $response->setHttpResponseCode(422)->setData(['error'=>$error->getMessage()]);
         }

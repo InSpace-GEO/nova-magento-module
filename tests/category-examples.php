@@ -177,9 +177,19 @@ $slug = 'nova-rich-category-'.bin2hex(random_bytes(8));
 $delivery['url'] = $base.'/'.$slug.'.html';
 $scope = ['catalog_category',$id,$design['page_layout'],$design['display_mode'],$design['landing_block_id'],$design['id']];
 $plan = ['scope'=>$scope,'example'=>$design,'values'=>[$heading=>'Nieuwe collectie',$link=>'/advies'],'omit_on_create'=>[$paragraph]];
+$advice = array_key_first(array_filter($design['attributes'] ?? [],fn($field)=>$field['code'] === 'nova_demo_design_advice'));
+if (!$advice) { throw new RuntimeException('The native Kleuradvies attribute was not discovered.'); }
+if ($design['attributes'][$advice]['text'] !== 'Bekijk een kleurstaal bij het raam.') { throw new RuntimeException('Wrong store-view example.'); }
+$plan['values'][$advice] = 'Kies een staaltje voor de woonkamer.';
 $categoryId = $writer->create($directory,$delivery,$plan,(string)$actor->getId(),true,true);
 try {
     $resource = $services->get(\Magento\Catalog\Model\ResourceModel\Category::class);
+    $public = file_get_contents('http://127.0.0.1/'.basename($delivery['url']),false,
+        stream_context_create(['http'=>['header'=>"Host: 127.0.0.1:18753\r\n",'follow_location'=>0]]));
+    if (!str_contains($public,'<p>Kies een staaltje voor de woonkamer.</p>')
+        || $resource->getAttributeRawValue($categoryId,'nova_demo_design_advice',0)) {
+        throw new RuntimeException('Custom category value did not render exclusively in its destination view.');
+    }
     $stored = (string)$resource->getAttributeRawValue($categoryId,'description',$id);
     if (!str_contains($stored,'<h2>Nieuwe collectie</h2>') || !str_contains($stored,'href="/advies"') || str_contains($stored,'Vergelijk twee')) {
         throw new RuntimeException('Category element mapping or omission failed.');
@@ -189,14 +199,31 @@ try {
     $edited->setDescription($stored.'<aside>Van de redactie</aside>');
     $resource->save($edited);
     $plan['values'][$heading] = 'Zomercollectie';
+    $plan['values'][$advice] = 'Vergelijk beide stalen in de avond.';
     $next['url'] = $delivery['url'];
     $writer->create($directory,$next,$plan,(string)$actor->getId(),true,true,true);
     $expected = str_replace('Nieuwe collectie','Zomercollectie',$edited->getDescription());
-    if ((string)$resource->getAttributeRawValue($categoryId,'description',$id) !== $expected) {
+    if ((string)$resource->getAttributeRawValue($categoryId,'description',$id) !== $expected ||
+        $resource->getAttributeRawValue($categoryId,'nova_demo_design_advice',$id) !== $plan['values'][$advice]) {
         throw new RuntimeException('Category element update changed surrounding editorial markup.');
     }
     echo "Formatted category heading, link URL, omitted paragraph and independent editorial changes passed.\n";
 } finally { $repository->delete($repository->get($categoryId,0)); }
+
+$blankDelivery = ['url'=>$base.'/'.$slug.'-blank.html','publication_status'=>'draft'] + $delivery;
+$blankPlan = ['values'=>['name'=>'Kleuradvies op aanvraag'],'omit_on_create'=>[$advice]] + $plan;
+$blankId = $writer->create($directory,$blankDelivery,$blankPlan,(string)$actor->getId());
+try {
+    if ((string)$repository->get($blankId,$id)->getData('nova_demo_design_advice') !== ''
+        || $writer->create($directory,$blankDelivery,$blankPlan,(string)$actor->getId()) !== $blankId) {
+        throw new RuntimeException('Omitting the custom category field failed or replay created a second category.');
+    }
+    $stalePlan = $blankPlan;
+    $stalePlan['example']['attributes'] = ['attribute:varchar:0:nova_demo_design_advice'=>$design['attributes'][$advice]];
+    try { $writer->create($directory,$blankDelivery,$stalePlan,(string)$actor->getId()); throw new LogicException('Accepted a replaced category attribute.'); }
+    catch (RuntimeException $error) { if (!str_contains($error->getMessage(),'attribute changed')) { throw $error; } }
+    echo "Store-view custom category text, storefront rendering, update, omission, replay and replaced attribute checks passed.\n";
+} finally { $repository->delete($repository->get($blankId,0)); }
 
 $sample = $examples->search($id,'demo-proefdrukken')['categories'][0];
 $design = $examples->describe($id,$sample['id']);

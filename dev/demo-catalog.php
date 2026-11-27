@@ -23,6 +23,14 @@ if (parse_url($store->getBaseUrl(), PHP_URL_HOST) !== '127.0.0.1' || parse_url($
 $categories = $services->get(CategoryRepositoryInterface::class);
 $products = $services->get(ProductRepositoryInterface::class);
 $root = $categories->get($store->getRootCategoryId(), 0);
+$attributeSetup = $services->get(\Magento\Catalog\Setup\CategorySetupFactory::class)->create();
+if (!$attributeSetup->getAttributeId('catalog_category','nova_demo_design_advice')) {
+    $attributeSetup->addAttribute('catalog_category','nova_demo_design_advice',[
+        'type'=>'varchar','label'=>'Kleuradvies','input'=>'text','required'=>false,'visible'=>true,'user_defined'=>true,
+        'group'=>'Content','global'=>\Magento\Eav\Model\Entity\Attribute\ScopedAttributeInterface::SCOPE_STORE,
+    ]);
+    $services->get(\Magento\Eav\Model\Config::class)->clear();
+}
 foreach ([
     ['demo-kleurstaal', 'Een kleurstaal bekijken', '1column', 'Vergelijk de kleur op verschillende momenten.',
         '<div data-content-type="text" data-appearance="default" data-element="main">Bekijk de staal bij <strong>daglicht</strong> en bij kunstlicht.</div><blockquote>Neem de tijd om beide kleuren te vergelijken.</blockquote>'],
@@ -111,6 +119,11 @@ foreach ([
         $category->save();
     }
     if ($key === 'demo-kleurcollectie') {
+        $view = $categories->get($category->getId(),$store->getId());
+        if (!$view->getData('nova_demo_design_advice')) {
+            $view->setData('nova_demo_design_advice','Bekijk een kleurstaal bij het raam.');
+            $categories->save($view);
+        }
         $child = $factory->create()->getCollection()->setStoreId(0)->addAttributeToFilter('url_key','oker')
             ->addAttributeToFilter('parent_id',$category->getId())->getFirstItem();
         if (!$child->getId()) {

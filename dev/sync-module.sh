@@ -10,7 +10,8 @@ if [ -f "$target/Controller/Adminhtml/Mapping/Draft.php" ]; then
     unlink "$target/Controller/Adminhtml/Mapping/Draft.php"
 fi
 cp -R /extension/Block /extension/Console /extension/bin /extension/Controller /extension/etc /extension/view "$target/"
-cp /extension/CategoryDraftWriter.php /extension/CategoryExamples.php /extension/ServiceReadError.php "$target/"
+cp /extension/CategoryDraftWriter.php /extension/CategoryAttributes.php /extension/CategoryExamples.php /extension/ServiceReadError.php "$target/"
+cp -R /extension/dev/demo-storefront/frontend "$target/view/"
 cp /extension/WaitingForOriginal.php /extension/DestinationOccupied.php /extension/ReportedPublicationFailure.php /extension/ReadyWake.php /extension/registration.php /extension/PublicationPolicy.php /extension/LayoutRules.php /extension/Connection.php /extension/DeliveryPage.php /extension/DeliveryPlan.php /extension/TemplateSync.php /extension/DeliveryWorker.php /extension/DraftDelivery.php /extension/DraftWriter.php /extension/ContentFields.php /extension/composer.json "$target/"
 
 # Developer installations cache controller names independently of the config cache.

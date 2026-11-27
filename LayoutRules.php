@@ -252,7 +252,8 @@ final class LayoutRules
                     $next[$handle] = $rule;
                 }
                 if (($scope[0] ?? null) === 'catalog_category' && isset($next['description'])
-                    && array_diff(array_keys($next),['description','name','meta_title','meta_description'])) {
+                    && array_filter(array_diff(array_keys($next),['description','name','meta_title','meta_description']),
+                        static fn($handle)=>!str_starts_with($handle,'attribute:'))) {
                     throw new InvalidArgumentException('Choose the whole category description or individual elements within it.');
                 }
                 $savedInstructions = $layout['templateInstructions'] ?? '';
