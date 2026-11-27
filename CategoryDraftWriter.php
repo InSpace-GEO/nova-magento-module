@@ -2,6 +2,8 @@
 namespace InSpace\Nova;
 
 use Magento\Catalog\Api\CategoryRepositoryInterface;
+use Magento\Catalog\Api\Data\CategoryInterface;
+use Magento\Catalog\Model\Attribute\ScopeOverriddenValue;
 use Magento\Catalog\Model\CategoryFactory;
 use Magento\Catalog\Model\ResourceModel\Category as CategoryResource;
 use Magento\CatalogUrlRewrite\Model\CategoryUrlPathGenerator;
@@ -22,10 +24,110 @@ final class CategoryDraftWriter
         private ScopeConfigInterface $config,
         private StoreManagerInterface $stores,
         private UrlFinderInterface $rewrites,
-        private PageFactory $pages
+        private PageFactory $pages,
+        private ScopeOverriddenValue $overrides
     ) {}
 
-    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier, bool $publish = false, bool $allowLiveUpdates = false, ?bool &$active = null, ?string $group = null): string
+    private function localizedTarget(string $directory,array $family,array $owner,string $url,int $store,int $parentId,array $views,string $targetFile): array
+    {
+        $path = DraftWriter::familyPath($directory,$owner,$family['url_group_id']);
+        $pin = is_file($path) ? json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR)
+            : DraftWriter::findOriginal($directory,$family,$owner,$views,'category');
+        if ($pin['type'] !== 'category' || $pin['language'] !== strtolower($family['primary_language'])
+            || array_slice($pin['owner'],0,5) !== [...array_slice($owner,0,4),$family['primary_url_id']]
+            || !DraftWriter::matchesPrimaryUrl($family['primary_url'],$pin['url'])) {
+            throw new RuntimeException('The URL family identifies a different original category.');
+        }
+        [$originalStore,$identifier] = DraftWriter::resolveStorePath($pin['url'],$pin['language'],[0],$views);
+        $destination = hash('sha256',json_encode([$originalStore,$identifier],JSON_THROW_ON_ERROR));
+        if ($destination !== $pin['destination'] || $originalStore === $store || $pin['url'] === rtrim($url,'/')) {
+            throw new RuntimeException('The original and translated category must resolve to distinct store views and URLs.');
+        }
+        $journal = $directory.'/'.$destination;
+        $record = is_file($journal) ? json_decode(file_get_contents($journal),true,flags:JSON_THROW_ON_ERROR) : [];
+        if (empty($record['complete']) || isset($record['pending'])) { throw new WaitingForOriginal($family); }
+        if ($record['owner'] !== $pin['owner'] || (isset($record['url_group_id']) && $record['url_group_id'] !== $family['url_group_id']) || isset($record['original_store'])) {
+            throw new RuntimeException('Original category ownership changed.');
+        }
+        $id = (string)$record['category_id'];
+        $source = $this->factory->create()->setStoreId($originalStore);
+        $this->resource->load($source,$id);
+        $route = $this->rewrites->findOneByData(['store_id'=>$originalStore,'request_path'=>$identifier]);
+        if ((string)$source->getId() !== $id || (int)$source->getParentId() !== $parentId
+            || (bool)$source->getIsActive() !== $record['publish'] || $this->paths->getUrlPathWithSuffix($source,$originalStore) !== $identifier
+            || !$this->isCategoryRoute($route,$id)) {
+            throw new RuntimeException('The original category, parent, visibility or storefront URL changed.');
+        }
+        $slot = $path.'-store-'.$store;
+        if (is_file($slot)) {
+            $binding = json_decode(file_get_contents($slot),true,flags:JSON_THROW_ON_ERROR);
+            if ($binding !== ['destination'=>basename($targetFile),'owner'=>$owner,'category_id'=>$id]) {
+                throw new RuntimeException('This family already has a category delivery in the destination store.');
+            }
+        }
+        DraftWriter::adoptOriginal($journal,$record,$path,$pin,$family['url_group_id']);
+        return ['category_id'=>$id,'original_store'=>$originalStore,'url_group_id'=>$family['url_group_id']];
+    }
+
+    private function isCategoryRoute($route,string $id): bool
+    {
+        return $route && $route->getEntityType() === 'category' && (string)$route->getEntityId() === $id
+            && (int)$route->getRedirectType() === 0 && $route->getTargetPath() === 'catalog/category/view/id/'.$id;
+    }
+
+    /** Set only native store-scoped attributes. Reserve the before/after values before the first save. */
+    private function localize(string $file,array &$record,$saved,array $after,int $store): void
+    {
+        $this->overrides->clearAttributesValues(CategoryInterface::class,$saved);
+        $before = [];
+        foreach ($after as $field=>$value) {
+            $before[$field] = (string)$saved->getData($field);
+            if ($before[$field] !== $value && !$this->resource->getAttribute($field)->isScopeStore()) {
+                throw new RuntimeException('The category field '.$field.' cannot be localized in one store view.');
+            }
+            if (!isset($record['localization']) && $this->overrides->containsValue(CategoryInterface::class,$saved,$field,$store) && $before[$field] !== $value) {
+                throw new RuntimeException('The category already has editorial values for '.$field.' in the destination store view.');
+            }
+        }
+        if ($saved->getIsActive() || !$this->resource->getAttribute('is_active')->isScopeStore()
+            || (!isset($record['localization']) && $this->overrides->containsValue(CategoryInterface::class,$saved,'is_active',$store))) {
+            throw new RuntimeException('The destination category is already enabled or visibility is shared.');
+        }
+        if ($before['url_key'] !== $after['url_key'] && $saved->getCollection()->addFieldToFilter('parent_id',$saved->getId())->getSize() > 0) {
+            throw new RuntimeException('Changing this category URL would also change descendant storefront URLs.');
+        }
+        $slot = DraftWriter::familyPath(dirname($file),$record['owner'],$record['url_group_id']).'-store-'.$store;
+        $claim = ['destination'=>basename($file),'owner'=>$record['owner'],'category_id'=>$record['category_id']];
+        $lock = fopen($slot.'.lock','c');
+        if (!$lock || !flock($lock,LOCK_EX)) { throw new RuntimeException('Cannot lock the regional category.'); }
+        try {
+            if (is_file($slot) && json_decode(file_get_contents($slot),true,flags:JSON_THROW_ON_ERROR) !== $claim) {
+                throw new RuntimeException('This family already has a category delivery in the destination store.');
+            }
+            if (!isset($record['localization'])) {
+                $record['localization'] = ['before'=>$before,'after'=>$after];
+                DraftWriter::record($file,$record);
+            }
+            if (!is_file($slot)) { DraftWriter::record($slot,$claim); }
+        } finally { fclose($lock); }
+        if ($after !== $record['localization']['after']) { throw new RuntimeException('The planned category translation changed.'); }
+        if ($before !== $after) {
+            if ($before !== $record['localization']['before']) { throw new RuntimeException('The destination category changed during localization.'); }
+            foreach ($after as $field=>$value) {
+                if ($before[$field] !== $value) { $saved->setData($field,$value); }
+            }
+            $this->resource->save($saved);
+            $this->resource->load($saved,$record['category_id']);
+        }
+        foreach ($after as $field=>$value) {
+            if ((string)$saved->getData($field) !== $value) { throw new RuntimeException('Could not verify translated category field '.$field.'.'); }
+        }
+        unset($record['localization']);
+        $record['localized'] = true;
+        DraftWriter::record($file,$record);
+    }
+
+    public function create(string $directory, array $delivery, array $plan, int $store, string $identifier, bool $publish = false, bool $allowLiveUpdates = false, ?bool &$active = null, ?string $group = null, array $views = []): string
     {
         $design = $plan['example'] ?? [];
         $parentId = $design['parent_id'] ?? 0;
@@ -84,12 +186,21 @@ final class CategoryDraftWriter
         $lock = fopen($file.'.lock','c');
         if (!$lock || !flock($lock,LOCK_EX)) { throw new RuntimeException('Cannot lock category destination.'); }
         try {
+            $translation = isset($delivery['url_family']) && $group === null
+                ? $this->localizedTarget($directory,$delivery['url_family'],$owner,$delivery['url'],$store,$parentId,$views,$file) : null;
             if (is_file($file)) {
                 $record = json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR);
                 if (empty($record['category_id']) || (isset($record['owner']) && $record['owner'] !== $owner)) {
                     throw new RuntimeException('A previous reservation for this category URL requires review.');
                 }
                 if ($group !== null && ($record['owner'] ?? null) !== $owner) { throw new RuntimeException('Original source ownership requires review.'); }
+                if (isset($record['original_store']) && empty($record['localized']) && !$translation) {
+                    throw new RuntimeException('The interrupted translation needs its original URL family.');
+                }
+                if ($translation && (($record['original_store'] ?? null) !== $translation['original_store']
+                    || ($record['url_group_id'] ?? null) !== $translation['url_group_id'] || $record['category_id'] !== $translation['category_id'])) {
+                    throw new RuntimeException('The destination already belongs to a different category delivery.');
+                }
                 $id = $record['category_id'];
                 $updating = $record['identity'] !== $identity || isset($record['pending']);
                 if ($updating && (($record['owner'] ?? null) !== $owner || $version <= $record['version']
@@ -102,23 +213,34 @@ final class CategoryDraftWriter
                     throw new RuntimeException('The retained category delivery changed.');
                 }
             } else {
-                if ($this->rewrites->findOneByData(['store_id'=>$store,'request_path'=>$identifier])
+                $route = $this->rewrites->findOneByData(['store_id'=>$store,'request_path'=>$identifier]);
+                $siblings = $category->getCollection()->setStoreId($store)->addAttributeToFilter('parent_id',$parentId)->addAttributeToFilter('url_key',$key);
+                if ($translation) { $siblings->addFieldToFilter('entity_id',['neq'=>$translation['category_id']]); }
+                if (($route && (!$translation || !$this->isCategoryRoute($route,$translation['category_id'])))
                     || $this->pages->create()->getCollection()->addStoreFilter($store)->addFieldToFilter('identifier',$identifier)->getSize()
-                    || $category->getCollection()->setStoreId($store)->addAttributeToFilter('parent_id',$parentId)->addAttributeToFilter('url_key',$key)->getSize()) {
-                    throw new DestinationOccupied('The category destination URL is already in use.');
-                }
+                    || $siblings->getSize()) { throw new DestinationOccupied('The category destination URL is already in use.'); }
                 $targets = ContentFields::createdTargets($html,$regions);
                 $record = ['identity'=>$identity];
-                DraftWriter::pinOriginal($file,$record,$group,$owner,$delivery,'category');
-                DraftWriter::record($file,$record);
-                $this->resource->save($category);
-                $id = (string)$category->getId();
+                if ($translation) {
+                    $record += $translation;
+                    $id = $translation['category_id'];
+                } else {
+                    DraftWriter::pinOriginal($file,$record,$group,$owner,$delivery,'category');
+                    DraftWriter::record($file,$record);
+                    $this->resource->save($category);
+                    $id = (string)$category->getId();
+                }
                 $record += ['category_id'=>$id,'publish'=>$publish,'owner'=>$owner,'version'=>$version,
                     'design'=>hash('sha256',$html),'targets'=>$targets,'samples'=>ContentFields::samples($values['description'],$targets)];
-                DraftWriter::record($file,$record);
+                if (!$translation) { DraftWriter::record($file,$record); }
             }
             $saved = $this->factory->create()->setStoreId($store);
             $this->resource->load($saved,$id);
+            if ($translation && empty($record['localized'])) {
+                $after = [];
+                foreach ([...$fields,'url_key','page_layout','display_mode','landing_page'] as $field) { $after[$field] = (string)$category->getData($field); }
+                $this->localize($file,$record,$saved,$after,$store);
+            }
             if ((int)$saved->getParentId() !== $parentId
                 || $this->paths->getUrlPathWithSuffix($saved,$store) !== $identifier
                 || (string)$saved->getPageLayout() !== $design['page_layout']
@@ -146,8 +268,7 @@ final class CategoryDraftWriter
                     throw new RuntimeException('Category visibility changed outside the destination store.');
                 }
                 $route = $this->rewrites->findOneByData(['store_id'=>$store,'request_path'=>$identifier]);
-                if (!$route || $route->getEntityType() !== 'category' || (string)$route->getEntityId() !== (string)$id
-                    || (int)$route->getRedirectType() !== 0 || $route->getTargetPath() !== 'catalog/category/view/id/'.$id) {
+                if (!$this->isCategoryRoute($route,(string)$id)) {
                     throw new RuntimeException('The storefront URL no longer points to the delivered category.');
                 }
             }
@@ -231,7 +352,12 @@ final class CategoryDraftWriter
                 }
                 $record['published'] = true;
             }
-            if (empty($record['complete']) || !empty($updating)) {
+            $url = rtrim($delivery['url'],'/');
+            $language = strtolower(str_replace('_','-',$delivery['language']));
+            if (empty($record['complete']) || !empty($updating) || ($record['confirmed_url'] ?? null) !== $url
+                || ($record['confirmed_language'] ?? null) !== $language) {
+                $record['confirmed_url'] = $url;
+                $record['confirmed_language'] = $language;
                 $record['complete'] = true;
                 $record['owner'] = $owner;
                 $record['version'] = $version;

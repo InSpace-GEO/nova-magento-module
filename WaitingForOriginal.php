@@ -7,7 +7,7 @@ final class WaitingForOriginal extends RuntimeException
 {
     public function __construct(public readonly array $family)
     {
-        parent::__construct('Waiting for the original Magento CMS page.');
+        parent::__construct('Waiting for the original Magento content.');
     }
 
     public static function key(array $family): string

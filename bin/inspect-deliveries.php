@@ -157,14 +157,15 @@ try {
             if (\InSpace\Nova\DraftWriter::originalGroup($snapshot) !== null) {
                 $result['original_family'] = \InSpace\Nova\WaitingForOriginal::key($snapshot['url_family']);
             }
-            if (!isset($snapshot['url_family']) && ($publication['native']['type'] ?? null) === 'cms_page') {
+            if (!isset($snapshot['url_family']) && in_array($publication['native']['type'] ?? null,['cms_page','category'],true)) {
                 $result['original_slot'] = ':'.$snapshot['url_id'].':'.strtolower(str_replace('_','-',$snapshot['language']));
                 $result['original_url'] = $snapshot['url'];
             }
             $public = ($publication['cms_status'] ?? null) === 'enabled';
             $result[$public ? 'page_id' : 'draft_id'] = $nativeId;
             if ($worker || $report) {
-                $record(($public ? 'Published CMS page confirmed' : 'Draft delivery confirmed').' · CMS page ID '.$nativeId,$id);
+                $type = ($publication['native']['type'] ?? null) === 'category' ? 'category' : 'CMS page';
+                $record(($public ? 'Published '.$type.' confirmed' : 'Draft delivery confirmed').' · '.$type.' ID '.$nativeId,$id);
             }
         }
         if ($planning) {

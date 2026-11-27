@@ -93,10 +93,75 @@ try {
         throw new RuntimeException('The regional storefront did not serve the translated page.');
     }
     echo "Original and translation retained separate native pages, store assignments, duplicate handling and public regional content.\n";
+
+    $examples = $services->get(\InSpace\Nova\CategoryExamples::class);
+    $catalog = $services->get(\Magento\Catalog\Api\CategoryRepositoryInterface::class);
+    $sample = $examples->search((int)$store->getId(),'demo-etalagegids')['categories'][0]['id'];
+    $categoryPlan = static function ($view,$name) use ($examples,$sample) {
+        $design = $examples->describe($view,$sample);
+        return ['example'=>$design,'scope'=>['catalog_category',$view,$design['page_layout'],$design['display_mode'],$design['landing_block_id'],$sample],
+            'values'=>['name'=>$name,'description'=>$name.' details','meta_title'=>$name.' SEO'],'omit_on_create'=>['meta_description']];
+    };
+    $en = ['url'=>$base.'/'.$slug.'.html','url_id'=>'200','content_item_id'=>'201']+$primary;
+    $family = ['url_group_id'=>'61','primary_url_id'=>'200','primary_url'=>$en['url'],'primary_language'=>'en-US'];
+    $nl = ['publication_status'=>'draft','url_family'=>$family,'url'=>rtrim($region->getBaseUrl('link',false),'/').'/'.$slug.'-nl.html','url_id'=>'210','content_item_id'=>'211']+$member;
+    $enPlan = $categoryPlan((int)$store->getId(),'Original collection');
+    $nlPlan = $categoryPlan($regionalId,'Nederlandse collectie');
+    try { $write($nl,$nlPlan); throw new LogicException('Created the translated category without its original.'); }
+    catch (\InSpace\Nova\WaitingForOriginal $expected) {}
+    $categoryId = $write($en,$enPlan);
+    $categoryResource = $services->get(\Magento\Catalog\Model\ResourceModel\Category::class);
+    $readCategory = static fn ($field,$view) => $categoryResource->getAttributeRawValue($categoryId,$field,$view);
+    $factory = $services->get(\Magento\Catalog\Model\CategoryFactory::class);
+    $source = $catalog->get($categoryId,0);
+    $child = $factory->create()->setStoreId(0)->setParentId($categoryId)->setPath($source->getPath().'/')
+        ->setLevel($source->getLevel()+1)->setAttributeSetId($source->getAttributeSetId())
+        ->setName('Child sample')->setUrlKey($slug.'-child')->setIsActive(false)->setIncludeInMenu(false);
+    $categoryResource->save($child);
+    try { $write($nl,$nlPlan); throw new LogicException('Changed a regional URL with descendant routes.'); }
+    catch (RuntimeException $expected) { if (!str_contains($expected->getMessage(),'descendant storefront URLs')) { throw $expected; } }
+    $services->get(\Magento\Framework\Registry::class)->register('isSecureArea',true,true);
+    $catalog->delete($child);
+    $edited = $services->get(\Magento\Catalog\Model\CategoryFactory::class)->create()->setStoreId($regionalId);
+    $categoryResource->load($edited,$categoryId);
+    $edited->setMetaTitle('Regionaal redactioneel advies');
+    $categoryResource->saveAttribute($edited,'meta_title');
+    try { $write($nl,$nlPlan); throw new LogicException('Replaced an existing regional SEO override.'); }
+    catch (RuntimeException $expected) { if (!str_contains($expected->getMessage(),'editorial values')) { throw $expected; } }
+    if ($readCategory('meta_title',$regionalId) !== 'Regionaal redactioneel advies') { throw new RuntimeException('Lost regional SEO.'); }
+    $nlPlan['values']['meta_title'] = 'Regionaal redactioneel advies';
+    if ($write($nl,$nlPlan) !== $categoryId || $write($nl,$nlPlan) !== $categoryId) {
+        throw new RuntimeException('The category translation lost its shared category ID.');
+    }
+    if ($readCategory('is_active',$regionalId) || !$readCategory('is_active',(int)$store->getId())) {
+        throw new RuntimeException('A translated draft changed public category visibility.');
+    }
+    $otherUrl = substr($nl['url'],0,-5).'-ander.html';
+    try { $write(['url'=>$otherUrl,'url_id'=>'218']+$nl,$nlPlan); throw new LogicException('Reassigned an existing regional category.'); }
+    catch (RuntimeException $expected) { if (!str_contains($expected->getMessage(),'already has a category delivery')) { throw $expected; } }
+    $revision = ['publication_status'=>'publish','version_number'=>2,'content_item_version_id'=>'214','id'=>'00000000-0000-4000-8000-000000000214']+$nl;
+    $nlPlan['values']['name'] = 'Nieuwe collectie';
+    if ($write($revision,$nlPlan) !== $categoryId || $readCategory('name',$regionalId) !== 'Nieuwe collectie'
+        || $readCategory('name',(int)$store->getId()) !== 'Original collection' || $readCategory('url_key',(int)$store->getId()) !== $slug
+        || !$readCategory('is_active',(int)$store->getId()) || !$readCategory('is_active',$regionalId) || $readCategory('is_active',0)) {
+        throw new RuntimeException('Localized category update changed the original, visibility or entity ID.');
+    }
+    foreach ([[$nl['url'],'Nieuwe collectie'],['http://127.0.0.1'.parse_url($en['url'],PHP_URL_PATH),'Original collection']] as [$url,$name]) {
+        $host = $name === 'Original collection' ? "Host: 127.0.0.1:18753\r\n" : '';
+        $body = file_get_contents($url,false,stream_context_create(['http'=>['header'=>$host,'follow_location'=>0,'timeout'=>30]]));
+        if (!preg_match('/^HTTP\/\S+ 200\b/',$http_response_header[0] ?? '') || !str_contains($body ?: '',$name)) {
+            throw new RuntimeException('The category storefront did not serve '.$name.'.');
+        }
+    }
+    echo "Both category storefronts served their own names and URLs on one catalog entity after replay and update.\n";
 } finally {
     if (isset($web) && is_resource($web)) { proc_terminate($web); proc_close($web); }
     foreach ([$memberId ?? null,$primaryId ?? null] as $id) {
         if ($id && str_starts_with($pages->getById($id)->getIdentifier(),$slug)) { $pages->deleteById($id); }
+    }
+    if (isset($categoryId) && $catalog->get($categoryId,0)->getUrlKey() === $slug) {
+        $services->get(\Magento\Framework\Registry::class)->register('isSecureArea',true,true);
+        $catalog->delete($catalog->get($categoryId,0));
     }
     foreach ($settings as $path=>$value) { $config->delete($path,'stores',$regionalId); }
     $services->get(\Magento\Framework\Registry::class)->register('isSecureArea',true,true);

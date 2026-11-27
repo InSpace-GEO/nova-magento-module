@@ -62,7 +62,7 @@ final class DeliveryWorker
                 'blocked'=>isset($queue['blocked'][$id]),'block_reason'=>$job['block_reason'] ?? null,'retry_allowed'=>self::canRetry($job)];
         }
         foreach ($queue['waiting'] ?? [] as $id=>$job) {
-            $rows[] = ['id'=>$id,'failures'=>$job['failures'],'due'=>0,'error'=>'Waiting for the original Magento CMS page.',
+            $rows[] = ['id'=>$id,'failures'=>$job['failures'],'due'=>0,'error'=>'Waiting for the original Magento content.',
                 'blocked'=>false,'block_reason'=>'waiting_for_original','retry_allowed'=>false];
         }
         return $rows;
