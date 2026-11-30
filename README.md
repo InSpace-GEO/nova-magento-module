@@ -15,4 +15,4 @@ Requires Magento CMS and Catalog modules 104.x and PHP 8.3 or later within 8.x. 
 3. Open **Layout setup**. Select a store view and choose CMS pages or catalog categories. Map supported headings, links, descriptions, category attributes and SEO metadata. Click a field in the preview or select it from the field list. Assign a purpose, keep the example content or omit an optional field on creation.
 4. Save and sync the layout. Send a draft delivery, review the result in Magento Open Source and check the delivery log under **NOVA connection**. Enable publication when the site is ready.
 
-[Field mapping and delivery reference](docs/usage.md) · [Local development site](docs/usage.md#local-development-site)
+[Field mapping and delivery reference](docs/usage.md) · [Local development site](docs/usage.md#local-development-site) · [Contributor guide](AGENTS.md)
